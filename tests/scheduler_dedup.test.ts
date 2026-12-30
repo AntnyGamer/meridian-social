@@ -153,3 +153,47 @@ test('Pre-flight token refresh fires for Threads even without separate refreshTo
   assert.equal(row?.remote_post_id, 'th_post_99');
   db.close();
 });
+
+test('Scheduler pre-flight rejects invalid TikTok PNG BEFORE making any HTTP request', async () => {
+  const { db, config, scheduler } = makeEnv();
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  const osMod = await import('node:os');
+  const tmpMedia = fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'tmc-pf-'));
+  (config as { mediaDir: string }).mediaDir = tmpMedia;
+  const imgPath = pathMod.join(tmpMedia, 'bad.png');
+  fsMod.writeFileSync(imgPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+
+  seedAccount(db, config, 'acc_tt_pf', 'tiktok');
+  const now = new Date('2026-12-30T15:00:00Z');
+  db.run(
+    `INSERT INTO media_assets (id, workspace_id, filename_orig, storage_key, mime_type, kind, size_bytes, sha256, width, height, created_at)
+     VALUES ('med_bad_png', 'ws_moral_coalition', 'bad.png', 'bad.png', 'image/png', 'image', 12, 'h1', 1080, 1080, ?)`,
+    now.toISOString()
+  );
+  db.run(
+    `INSERT INTO posts (id, workspace_id, title, base_content, media_ids_json, status, scheduled_at_utc, created_at, updated_at)
+     VALUES ('p_pf', 'ws_moral_coalition', 'Bad TikTok', 'Caption', '["med_bad_png"]', 'scheduled', ?, ?, ?)`,
+    now.toISOString(), now.toISOString(), now.toISOString()
+  );
+  db.run(
+    `INSERT INTO post_targets (id, post_id, workspace_id, account_id, platform, platform_options_json, idempotency_key, status, scheduled_at_utc, created_at, updated_at)
+     VALUES ('t_pf', 'p_pf', 'ws_moral_coalition', 'acc_tt_pf', 'tiktok', ?, 'k_pf', 'scheduled', ?, ?, ?)`,
+    JSON.stringify({ privacyLevel: 'SELF_ONLY', confirmedDisclosure: true }), now.toISOString(), now.toISOString(), now.toISOString()
+  );
+
+  let fetchCalled = false;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    fetchCalled = true;
+    throw new Error('fetch must NOT be called for invalid media!');
+  };
+  try {
+    await scheduler.tick(now);
+  } finally {
+    globalThis.fetch = origFetch;
+    fsMod.rmSync(tmpMedia, { recursive: true, force: true });
+    db.close();
+  }
+  assert.equal(fetchCalled, false);
+});

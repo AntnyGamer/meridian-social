@@ -25,7 +25,7 @@ Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which 
 
 - `npm run typecheck` — strict TypeScript check for backend and frontend.
 - `npm run build` — compiles `server/` to `dist/server/` and bundles `web/` to `dist/web/`.
-- `npm run test:build` — compiles and runs all 32 unit, security, scheduler, DST, mock-adapter, media-dedup, and end-to-end API integration tests via `node:test`.
+- `npm run test:build` — compiles and runs all 35 unit, security, scheduler, DST, mock-adapter, media-dedup, MCP, and end-to-end API integration tests via `node:test`.
 - `npm start` — starts the production server and background scheduler.
 
 ## Documentation
@@ -34,4 +34,5 @@ Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which 
 - [Platform Compatibility & Limitations Table (Dec 2026)](docs/PLATFORM_COMPATIBILITY.md)
 - [Social Media API Setup Guide](docs/API_SETUP_GUIDE.md)
 - [Oracle Cloud ARM Deployment Guide (2 OCPU / 12 GB)](docs/DEPLOYMENT_ORACLE_ARM.md)
+- [Connect ChatGPT to TMC Social (MCP)](docs/CHATGPT_SETUP.md)
 - [Outstanding Approvals, Credentials, Costs & Verification Status](docs/OUTSTANDING_ACTIONS.md)

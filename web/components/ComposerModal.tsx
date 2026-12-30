@@ -11,7 +11,7 @@ import type {
   Workspace,
 } from '../types';
 import { COMMON_TIMEZONES, getLocalIsoNowPlusHours } from '../utils/time';
-import { composeCaptionWithHashtags, effectiveCharCount } from '../utils/validation';
+import { composeCaptionWithHashtags, effectiveCharCount, validateTargetDraftClient } from '../utils/validation';
 import { PlatformBadge, PLATFORM_META } from './PlatformBadge';
 import { PostPreviewCard } from './PostPreviews';
 import { MediaPickerModal } from './MediaPickerModal';
@@ -326,6 +326,28 @@ export function ComposerModal({
   const prevState = perPlatform[previewPlatform];
   const prevAcc = accounts.find((a) => a.id === prevState?.accountId);
 
+  const preflightByPlatform: Record<string, string[]> = {};
+  const allPreflightErrors: Array<{ platform: PlatformId; message: string }> = [];
+  for (const pid of selectedPlatforms) {
+    const st = perPlatform[pid];
+    const platInfo = platforms.find((p) => p.id === pid);
+    const captionWithTags = composeCaptionWithHashtags(st?.captionOverride || baseContent, hashtags);
+    const errs = validateTargetDraftClient({
+      platform: pid,
+      title: st?.titleOverride || title,
+      captionWithTags,
+      link: st?.linkOverride || baseLink,
+      media: attachedMedia,
+      options: st?.options || {},
+      tiktokAudited: platInfo?.tiktokAudited,
+    });
+    if (errs.length > 0) {
+      preflightByPlatform[pid] = errs;
+      for (const message of errs) allPreflightErrors.push({ platform: pid, message });
+    }
+  }
+  const hasBlockingErrors = selectedPlatforms.length === 0 || allPreflightErrors.length > 0;
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -373,6 +395,21 @@ export function ComposerModal({
             </div>
           )}
 
+          {allPreflightErrors.length > 0 && (
+            <div className="alert alert-red" role="alert">
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong>Fix before scheduling or publishing:</strong>
+                {allPreflightErrors.slice(0, 6).map((e, i) => (
+                  <span key={`${e.platform}-${i}`}>• {e.message}</span>
+                ))}
+                {allPreflightErrors.length > 6 && (
+                  <span className="faint">+ {allPreflightErrors.length - 6} more issue(s)</span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Target platform toggles */}
           <div className="field">
             <label>Publish to platforms</label>
@@ -408,6 +445,7 @@ export function ComposerModal({
                     onClick={() => setActiveTab(pid)}
                   >
                     {PLATFORM_META[pid].name}
+                    {preflightByPlatform[pid]?.length > 0 && <span className="tab-err-dot" title={preflightByPlatform[pid][0]} />}
                   </button>
                 ))}
               </div>
@@ -821,11 +859,11 @@ export function ComposerModal({
               Save Draft
             </button>
             {!isRecurring && (
-              <button className="btn" disabled={saving} onClick={() => void handleSave('publish_now')}>
+              <button className="btn" disabled={saving || hasBlockingErrors} onClick={() => void handleSave('publish_now')}>
                 <Send size={13} /> Publish Now
               </button>
             )}
-            <button className="btn btn-primary" disabled={saving} onClick={() => void handleSave('schedule')}>
+            <button className="btn btn-primary" disabled={saving || hasBlockingErrors} onClick={() => void handleSave('schedule')}>
               <Calendar size={13} /> {saving ? 'Saving…' : isRecurring ? 'Create Series' : editingPost ? 'Update Schedule' : 'Schedule Post'}
             </button>
           </div>

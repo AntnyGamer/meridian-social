@@ -221,3 +221,132 @@ export function countGraphemes(text: string): number {
   }
   return [...text].length;
 }
+
+const MIME_LABELS: Record<string, string> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/gif': 'GIF',
+  'image/webp': 'WebP',
+  'video/mp4': 'MP4',
+  'video/quicktime': 'MOV',
+  'video/webm': 'WebM',
+  'application/pdf': 'PDF',
+};
+
+function labelMime(mime: string): string {
+  return MIME_LABELS[mime] || mime;
+}
+
+function formatList(mimes: string[]): string {
+  const labels = mimes.map(labelMime);
+  return labels.length <= 1 ? labels[0] || '' : `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;
+}
+
+export interface MediaValidationRules {
+  platformName: string;
+  allowedImageMimes?: string[];
+  maxImageBytes?: number;
+  minImageWidth?: number;
+  minImageHeight?: number;
+  maxImageDim?: number;
+  maxImagePixels?: number;
+  minImageAspect?: number;
+  maxImageAspect?: number;
+  allowedVideoMimes?: string[];
+  maxVideoBytes?: number;
+  maxDocBytes?: number;
+  allowPdf?: boolean;
+  maxImages?: number;
+  maxVideos?: number;
+  maxTotalItems?: number;
+  allowMixImageVideo?: boolean;
+  exactVideoCount?: number;
+}
+
+export function validateMediaSpecs(media: MediaAssetRecord[], rules: MediaValidationRules): string[] {
+  const errors: string[] = [];
+  const images = media.filter((m) => m.kind === 'image');
+  const videos = media.filter((m) => m.kind === 'video');
+  const docs = media.filter((m) => m.kind === 'document');
+  const p = rules.platformName;
+
+  if (!rules.allowPdf && docs.length > 0) {
+    errors.push(`${p} does not support PDF documents.`);
+  }
+  if (rules.allowPdf && docs.length > 1) {
+    errors.push(`${p} supports at most 1 PDF document per post.`);
+  }
+  if (rules.allowPdf && docs.length > 0 && (images.length > 0 || videos.length > 0)) {
+    errors.push(`${p} does not allow mixing a PDF with images or video.`);
+  }
+  if (rules.maxDocBytes) {
+    for (const d of docs) {
+      if (d.size_bytes > rules.maxDocBytes) {
+        errors.push(`"${d.filename_orig}" exceeds ${p}'s ${Math.round(rules.maxDocBytes / 1024 / 1024)} MB PDF limit.`);
+      }
+    }
+  }
+
+  if (rules.exactVideoCount !== undefined && videos.length !== rules.exactVideoCount) {
+    errors.push(`${p} requires exactly ${rules.exactVideoCount} video file.`);
+  }
+  if (rules.maxVideos === 0 && videos.length > 0) {
+    errors.push(`${p} does not support video uploads here.`);
+  } else if (rules.maxVideos !== undefined && videos.length > rules.maxVideos) {
+    errors.push(`${p} supports at most ${rules.maxVideos} video per post.`);
+  }
+  if (rules.maxImages === 0 && images.length > 0) {
+    errors.push(`${p} does not support image attachments.`);
+  } else if (rules.maxImages !== undefined && images.length > rules.maxImages) {
+    errors.push(`${p} supports up to ${rules.maxImages} image${rules.maxImages === 1 ? '' : 's'} per post.`);
+  }
+  if (rules.maxTotalItems !== undefined && media.length > rules.maxTotalItems) {
+    errors.push(`${p} supports up to ${rules.maxTotalItems} media items per post.`);
+  }
+  if (rules.allowMixImageVideo === false && images.length > 0 && videos.length > 0) {
+    errors.push(`${p} does not allow mixing images and video in the same post.`);
+  }
+
+  for (const img of images) {
+    if (rules.allowedImageMimes && !rules.allowedImageMimes.includes(img.mime_type)) {
+      errors.push(`"${img.filename_orig}" is ${labelMime(img.mime_type)} — ${p} only accepts ${formatList(rules.allowedImageMimes)} images.`);
+    }
+    if (rules.maxImageBytes && img.size_bytes > rules.maxImageBytes) {
+      const mb = Math.round(rules.maxImageBytes / 1024 / 1024);
+      errors.push(`"${img.filename_orig}" exceeds ${p}'s ${mb} MB image limit.`);
+    }
+    if (img.width && img.height) {
+      if (rules.minImageWidth && img.width < rules.minImageWidth) {
+        errors.push(`"${img.filename_orig}" is ${img.width}px wide — ${p} requires at least ${rules.minImageWidth}px width.`);
+      }
+      if (rules.minImageHeight && img.height < rules.minImageHeight) {
+        errors.push(`"${img.filename_orig}" is ${img.height}px tall — ${p} requires at least ${rules.minImageHeight}px height.`);
+      }
+      if (rules.maxImageDim && (img.width > rules.maxImageDim || img.height > rules.maxImageDim)) {
+        errors.push(`"${img.filename_orig}" (${img.width}×${img.height}) exceeds ${p}'s ${rules.maxImageDim}px max dimension.`);
+      }
+      if (rules.maxImagePixels && img.width * img.height > rules.maxImagePixels) {
+        errors.push(`"${img.filename_orig}" exceeds ${p}'s ${Math.round(rules.maxImagePixels / 1_000_000)} MP image limit.`);
+      }
+      const ratio = img.width / img.height;
+      if (rules.minImageAspect && ratio < rules.minImageAspect - 0.01) {
+        errors.push(`"${img.filename_orig}" (${img.width}×${img.height}) is too tall for ${p} (ratio ${ratio.toFixed(2)}:1; minimum ${rules.minImageAspect}:1).`);
+      }
+      if (rules.maxImageAspect && ratio > rules.maxImageAspect + 0.01) {
+        errors.push(`"${img.filename_orig}" (${img.width}×${img.height}) is too wide for ${p} (ratio ${ratio.toFixed(2)}:1; maximum ${rules.maxImageAspect}:1).`);
+      }
+    }
+  }
+
+  for (const vid of videos) {
+    if (rules.allowedVideoMimes && !rules.allowedVideoMimes.includes(vid.mime_type)) {
+      errors.push(`"${vid.filename_orig}" is ${labelMime(vid.mime_type)} — ${p} only accepts ${formatList(rules.allowedVideoMimes)} videos.`);
+    }
+    if (rules.maxVideoBytes && vid.size_bytes > rules.maxVideoBytes) {
+      const mb = Math.round(rules.maxVideoBytes / 1024 / 1024);
+      errors.push(`"${vid.filename_orig}" exceeds ${p}'s ${mb} MB video limit.`);
+    }
+  }
+
+  return errors;
+}

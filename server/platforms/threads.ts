@@ -4,6 +4,7 @@ import {
   appendLinkIfMissing,
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -154,9 +155,20 @@ export const threadsAdapter: PlatformAdapter = {
     const errors: string[] = [];
     const text = appendLinkIfMissing(caption, link);
     if (!text.trim() && media.length === 0) errors.push('Threads requires text or media.');
-    if (media.some((m) => m.kind === 'document')) errors.push('Threads does not support PDF documents.');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'Threads',
+        allowedImageMimes: ['image/jpeg', 'image/png'],
+        maxImageBytes: 8 * 1024 * 1024,
+        minImageWidth: 320,
+        minImageAspect: 0.1,
+        maxImageAspect: 10,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime'],
+        maxVideoBytes: 1024 * 1024 * 1024,
+        maxTotalItems: 20,
+      })
+    );
     if (text.length > 500) errors.push(`Threads text limit is 500 characters (currently ${text.length}).`);
-    if (media.length > 20) errors.push('Threads supports up to 20 carousel items.');
     return errors;
   },
 

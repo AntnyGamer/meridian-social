@@ -3,6 +3,7 @@ import { classifyHttpFailure, safeFetch } from './http.js';
 import {
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -164,12 +165,21 @@ export const instagramAdapter: PlatformAdapter = {
   validateDraft({ caption, media }) {
     const errors: string[] = [];
     if (media.length === 0) {
-      errors.push('Instagram requires at least 1 image or video (text-only posts are not supported).');
+      errors.push('Instagram requires at least 1 image or video.');
     }
-    if (media.some((m) => m.kind === 'document')) {
-      errors.push('Instagram does not support PDF documents.');
-    }
-    if (media.length > 10) errors.push('Instagram carousels support up to 10 items.');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'Instagram',
+        allowedImageMimes: ['image/jpeg'],
+        maxImageBytes: 8 * 1024 * 1024,
+        minImageWidth: 320,
+        minImageAspect: 0.8,
+        maxImageAspect: 1.91,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime'],
+        maxVideoBytes: 300 * 1024 * 1024,
+        maxTotalItems: 10,
+      })
+    );
     if (caption.length > 2200) errors.push('Instagram captions are limited to 2,200 characters.');
     return errors;
   },

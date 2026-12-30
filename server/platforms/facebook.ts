@@ -3,6 +3,7 @@ import { classifyHttpFailure, safeFetch } from './http.js';
 import {
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -138,16 +139,20 @@ export const facebookAdapter: PlatformAdapter = {
     if (caption.length > 63206) {
       errors.push('Facebook post exceeds the 63,206 character limit.');
     }
-    if (media.some((m) => m.kind === 'document')) {
-      errors.push('Facebook Pages do not support PDF document attachments.');
-    }
-    const videos = media.filter((m) => m.kind === 'video');
-    const images = media.filter((m) => m.kind === 'image');
-    if (videos.length > 0 && images.length > 0) {
-      errors.push('Facebook Pages do not allow mixing images and video in the same post.');
-    }
-    if (videos.length > 1) errors.push('Facebook supports 1 video per post.');
-    if (images.length > 10) errors.push('Facebook supports up to 10 images per post.');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'Facebook Pages',
+        allowedImageMimes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+        maxImageBytes: 10 * 1024 * 1024,
+        minImageWidth: 200,
+        minImageHeight: 200,
+        maxImages: 10,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime'],
+        maxVideoBytes: 1024 * 1024 * 1024,
+        maxVideos: 1,
+        allowMixImageVideo: false,
+      })
+    );
     return errors;
   },
 

@@ -432,6 +432,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .tab-btn:hover { color: var(--text); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-err-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red); margin-left: 6px; vertical-align: middle; }
 
 /* ---- Details disclosure (keeps Channels & Composer clean!) ---- */
 .details-clean {

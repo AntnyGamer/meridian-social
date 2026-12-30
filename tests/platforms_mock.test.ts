@@ -190,14 +190,15 @@ test('LinkedIn sends LinkedIn-Version header for personal & organization URNs', 
 test('TikTok enforces unaudited SELF_ONLY and mandatory explicit disclosure', () => {
   const cfg = loadConfig({ NODE_ENV: 'test', TIKTOK_AUDITED: 'false' });
   const { asset } = makeTmpImage();
-  const missingPriv = PLATFORM_ADAPTERS.tiktok.validateDraft!({ title: '', caption: 'Hi', link: '', media: [asset], options: {}, config: cfg });
+  const jpg: MediaAssetRecord = { ...asset, mime_type: 'image/jpeg', filename_orig: 'photo.jpg' };
+  const missingPriv = PLATFORM_ADAPTERS.tiktok.validateDraft!({ title: '', caption: 'Hi', link: '', media: [jpg], options: {}, config: cfg });
   assert.ok(missingPriv.some((e) => e.includes('privacy level')));
 
   const blockedPub = PLATFORM_ADAPTERS.tiktok.validateDraft!({
     title: '',
     caption: 'Hi',
     link: '',
-    media: [asset],
+    media: [jpg],
     options: { privacyLevel: 'PUBLIC_TO_EVERYONE', confirmedDisclosure: true },
     config: cfg,
   });
@@ -207,7 +208,7 @@ test('TikTok enforces unaudited SELF_ONLY and mandatory explicit disclosure', ()
     title: '',
     caption: 'Hi',
     link: '',
-    media: [asset],
+    media: [jpg],
     options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true },
     config: cfg,
   });
@@ -361,4 +362,58 @@ test('LinkedIn presigned upload strips Authorization header and non-LinkedIn ada
     globalThis.fetch = orig;
     fs.unlinkSync(filePath);
   }
+});
+
+test('Strict media format, size, and aspect-ratio pre-flight validation across all 8 platforms', () => {
+  const cfg = loadConfig({ NODE_ENV: 'test', TIKTOK_AUDITED: 'true' });
+  const baseAsset: MediaAssetRecord = {
+    id: 'med_v',
+    workspace_id: 'ws_1',
+    filename_orig: 'pic.png',
+    storage_key: 'pic.png',
+    mime_type: 'image/png',
+    kind: 'image',
+    size_bytes: 500_000,
+    sha256: 'abc',
+    width: 1080,
+    height: 1080,
+    duration_sec: null,
+    alt_text: '',
+    tags_json: '[]',
+    created_by: null,
+    created_at: new Date().toISOString(),
+  };
+
+  const png = { ...baseAsset, mime_type: 'image/png', filename_orig: 'graphic.png' };
+  const webp = { ...baseAsset, mime_type: 'image/webp', filename_orig: 'graphic.webp' };
+  const gif = { ...baseAsset, mime_type: 'image/gif', filename_orig: 'anim.gif' };
+  const jpg = { ...baseAsset, mime_type: 'image/jpeg', filename_orig: 'photo.jpg' };
+  const tallJpg = { ...jpg, width: 600, height: 1800, filename_orig: 'tall.jpg' };
+  const webm = { ...baseAsset, kind: 'video' as const, mime_type: 'video/webm', filename_orig: 'clip.webm' };
+  const bigBskyJpg = { ...jpg, size_bytes: 3 * 1024 * 1024, filename_orig: 'big.jpg' };
+
+  // TikTok photos: JPEG & WebP only (PNG & GIF rejected!)
+  assert.ok(PLATFORM_ADAPTERS.tiktok.validateDraft!({ title: '', caption: 'Hi', link: '', media: [png], options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true }, config: cfg }).some((e) => e.includes('PNG')));
+  assert.ok(PLATFORM_ADAPTERS.tiktok.validateDraft!({ title: '', caption: 'Hi', link: '', media: [gif], options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true }, config: cfg }).some((e) => e.includes('GIF')));
+  assert.equal(PLATFORM_ADAPTERS.tiktok.validateDraft!({ title: '', caption: 'Hi', link: '', media: [webp], options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true }, config: cfg }).length, 0);
+
+  // Instagram: JPEG only, 4:5–1.91:1 ratio, no WebM video!
+  assert.ok(PLATFORM_ADAPTERS.instagram.validateDraft!({ title: '', caption: 'Hi', link: '', media: [png], options: {}, config: cfg }).some((e) => e.includes('PNG')));
+  assert.ok(PLATFORM_ADAPTERS.instagram.validateDraft!({ title: '', caption: 'Hi', link: '', media: [webp], options: {}, config: cfg }).some((e) => e.includes('WebP')));
+  assert.ok(PLATFORM_ADAPTERS.instagram.validateDraft!({ title: '', caption: 'Hi', link: '', media: [tallJpg], options: {}, config: cfg }).some((e) => e.includes('too tall')));
+  assert.ok(PLATFORM_ADAPTERS.instagram.validateDraft!({ title: '', caption: 'Hi', link: '', media: [webm], options: {}, config: cfg }).some((e) => e.includes('WebM')));
+  assert.equal(PLATFORM_ADAPTERS.instagram.validateDraft!({ title: '', caption: 'Hi', link: '', media: [jpg], options: {}, config: cfg }).length, 0);
+
+  // Threads: JPEG/PNG only (no WebP, no WebM)
+  assert.ok(PLATFORM_ADAPTERS.threads.validateDraft!({ title: '', caption: 'Hi', link: '', media: [webp], options: {}, config: cfg }).some((e) => e.includes('WebP')));
+  assert.ok(PLATFORM_ADAPTERS.threads.validateDraft!({ title: '', caption: 'Hi', link: '', media: [webm], options: {}, config: cfg }).some((e) => e.includes('WebM')));
+  assert.equal(PLATFORM_ADAPTERS.threads.validateDraft!({ title: '', caption: 'Hi', link: '', media: [png], options: {}, config: cfg }).length, 0);
+
+  // Pinterest: JPEG/PNG only (no WebP)
+  assert.ok(PLATFORM_ADAPTERS.pinterest.validateDraft!({ title: 'Pin', caption: 'Hi', link: '', media: [webp], options: { boardId: 'b1' }, config: cfg }).some((e) => e.includes('WebP')));
+  assert.equal(PLATFORM_ADAPTERS.pinterest.validateDraft!({ title: 'Pin', caption: 'Hi', link: '', media: [png], options: { boardId: 'b1' }, config: cfg }).length, 0);
+
+  // Bluesky: no GIF, <=2 MB
+  assert.ok(PLATFORM_ADAPTERS.bluesky.validateDraft!({ title: '', caption: 'Hi', link: '', media: [gif], options: {}, config: cfg }).some((e) => e.includes('GIF')));
+  assert.ok(PLATFORM_ADAPTERS.bluesky.validateDraft!({ title: '', caption: 'Hi', link: '', media: [bigBskyJpg], options: {}, config: cfg }).some((e) => e.includes('2 MB')));
 });

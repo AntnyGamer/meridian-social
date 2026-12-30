@@ -5,6 +5,7 @@ import { classifyHttpFailure, safeFetch } from './http.js';
 import {
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -133,9 +134,15 @@ export const youtubeAdapter: PlatformAdapter = {
     if (!title.trim()) errors.push('YouTube requires a video title.');
     if (title.trim().length > 100) errors.push('YouTube title must be 100 characters or fewer.');
     if (caption.length > 5000) errors.push('YouTube description must be 5,000 characters or fewer.');
-    const videos = media.filter((m) => m.kind === 'video');
-    if (videos.length !== 1) errors.push('YouTube requires exactly 1 video file.');
-    if (media.some((m) => m.kind !== 'video')) errors.push('YouTube only supports video files (remove attached images or PDFs).');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'YouTube',
+        maxImages: 0,
+        exactVideoCount: 1,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime', 'video/webm'],
+        maxVideoBytes: 4096 * 1024 * 1024,
+      })
+    );
     const priv = String(options.privacyStatus || 'public');
     if (!['public', 'unlisted', 'private'].includes(priv)) {
       errors.push('Invalid YouTube privacyStatus.');

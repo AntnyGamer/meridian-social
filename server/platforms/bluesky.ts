@@ -9,6 +9,7 @@ import {
   composeCaptionWithHashtags,
   countGraphemes,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type PlatformAdapter,
@@ -155,33 +156,22 @@ export const blueskyAdapter: PlatformAdapter = {
     if (!text.trim() && media.length === 0) {
       errors.push('Bluesky requires text or media.');
     }
-    if (media.some((m) => m.kind === 'document')) {
-      errors.push('Bluesky does not support PDF documents.');
-    }
     if (countGraphemes(text) > 300) {
       errors.push(`Bluesky posts are limited to 300 graphemes (currently ${countGraphemes(text)}).`);
     }
-    const videos = media.filter((m) => m.kind === 'video');
-    const images = media.filter((m) => m.kind === 'image');
-    if (videos.length > 0 && images.length > 0) {
-      errors.push('Bluesky does not allow mixing images and video in the same post.');
-    }
-    if (videos.length > 1) {
-      errors.push('Bluesky supports at most 1 video per post.');
-    }
-    if (images.length > 10) {
-      errors.push('Bluesky supports up to 10 images per post.');
-    }
-    for (const img of images) {
-      if (img.size_bytes > 2 * 1024 * 1024) {
-        errors.push(`Image "${img.filename_orig}" exceeds Bluesky's 2 MB per-image blob limit.`);
-      }
-    }
-    for (const vid of videos) {
-      if (vid.size_bytes > 300 * 1024 * 1024) {
-        errors.push(`Video "${vid.filename_orig}" exceeds Bluesky's 300 MB video limit.`);
-      }
-    }
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'Bluesky',
+        allowedImageMimes: ['image/jpeg', 'image/png', 'image/webp'],
+        maxImageBytes: 2 * 1024 * 1024,
+        maxImageDim: 4000,
+        maxImages: 10,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime', 'video/webm'],
+        maxVideoBytes: 300 * 1024 * 1024,
+        maxVideos: 1,
+        allowMixImageVideo: false,
+      })
+    );
     return errors;
   },
 

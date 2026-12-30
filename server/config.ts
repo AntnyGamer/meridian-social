@@ -21,6 +21,7 @@ export interface AppConfig {
   mediaSigningSecret: Buffer;
   cookieSecure: boolean;
   authDisabled: boolean;
+  mcpApiKey: string;
   trustedOrigins: string[];
   schedulerEnabled: boolean;
   schedulerPollMs: number;
@@ -215,6 +216,7 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
     mediaSigningSecret,
     cookieSecure: parseBool(env('COOKIE_SECURE'), isProd),
     authDisabled,
+    mcpApiKey: (env('MCP_API_KEY') || '').trim(),
     trustedOrigins,
     schedulerEnabled: parseBool(env('SCHEDULER_ENABLED'), nodeEnv !== 'test'),
     schedulerPollMs: parseIntClamped(env('SCHEDULER_POLL_MS'), 15000, 1000, 300000),

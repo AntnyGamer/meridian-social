@@ -4,6 +4,7 @@ import { classifyHttpFailure, safeFetch } from './http.js';
 import {
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -157,12 +158,18 @@ export const tiktokAdapter: PlatformAdapter = {
   validateDraft({ caption, media, options, config }) {
     const errors: string[] = [];
     if (media.length === 0) errors.push('TikTok requires a video or image(s).');
-    if (media.some((m) => m.kind === 'document')) errors.push('TikTok does not support PDF documents.');
-    const vids = media.filter((m) => m.kind === 'video');
-    const imgs = media.filter((m) => m.kind === 'image');
-    if (vids.length > 0 && imgs.length > 0) errors.push('TikTok does not allow mixing video and images in the same post.');
-    if (vids.length > 1) errors.push('TikTok supports at most 1 video per post.');
-    if (imgs.length > 35) errors.push('TikTok supports up to 35 photos per carousel.');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'TikTok',
+        allowedImageMimes: ['image/jpeg', 'image/webp'],
+        maxImageBytes: 20 * 1024 * 1024,
+        maxImages: 35,
+        allowedVideoMimes: ['video/mp4', 'video/quicktime', 'video/webm'],
+        maxVideoBytes: 4096 * 1024 * 1024,
+        maxVideos: 1,
+        allowMixImageVideo: false,
+      })
+    );
     if (caption.length > 2200) errors.push('TikTok caption limit is 2,200 characters.');
     // TikTok UX Audit Rule: creator MUST explicitly pick a privacy level (never default silently).
     const priv = String(options.privacyLevel || '');

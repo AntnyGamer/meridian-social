@@ -57,6 +57,7 @@ import {
 } from './httpUtil.js';
 import { handleAccountsRoutes, handleOAuthCallback } from './routes/accounts.js';
 import { handlePostsRoutes } from './routes/posts.js';
+import { handleMcpRequest } from './mcp.js';
 
 const STATIC_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -674,6 +675,15 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
     const method = (req.method || 'GET').toUpperCase();
+
+    if (pathname === '/mcp') {
+      void handleMcpRequest(req, res, db, config, scheduler).catch((err) => {
+        if (!res.headersSent) {
+          sendError(res, 400, err instanceof Error ? err.message : 'MCP request failed.');
+        }
+      });
+      return;
+    }
 
     if (!pathname.startsWith('/api/')) {
       serveStatic(req, res, pathname);

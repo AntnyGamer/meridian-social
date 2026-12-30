@@ -7,7 +7,7 @@ import { buildSignedPublicMediaUrl, getMediaFilePath, type MediaAssetRecord } fr
 import { emitNotification, logActivity } from './notify.js';
 import { computeOccurrencesInWindow, type RecurrenceFrequency } from './recurrence.js';
 import { getAdapter } from './platforms/registry.js';
-import { PlatformError, type DecryptedAccount, type PlatformId } from './platforms/types.js';
+import { composeCaptionWithHashtags, PlatformError, type DecryptedAccount, type PlatformId } from './platforms/types.js';
 import { redactSecrets } from './security.js';
 
 interface TargetRow {
@@ -546,6 +546,55 @@ export class Scheduler {
       mediaAssets.push(asset);
       mediaFilePaths.push(fp);
       signedMediaUrls.push(buildSignedPublicMediaUrl(this.config, asset.id, 3600));
+    }
+
+    // Pre-flight check BEFORE calling any remote API (prevents wasted calls & bad-format rejections)
+    if (mediaAssets.length < mediaIds.length) {
+      const msg = 'One or more attached media files are missing from disk.';
+      this.db.run(
+        `UPDATE post_targets SET status='failed', attempts=?, lease_owner=NULL, lease_expires_at_utc=NULL,
+         last_error_code='missing_media_file', last_error_message=?, last_error_action='Open the post and re-attach the media file.', updated_at=? WHERE id=?`,
+        attemptNumber,
+        msg,
+        new Date().toISOString(),
+        target.id
+      );
+      finishAttempt({ outcome: 'fatal_error', errorCode: 'missing_media_file', errorMessage: msg });
+      recomputeParentPostStatus(this.db, target.post_id);
+      return;
+    }
+
+    if (adapter.validateDraft) {
+      const validationErrors = adapter.validateDraft({
+        title,
+        caption: composeCaptionWithHashtags(caption, hashtags),
+        link,
+        media: mediaAssets,
+        options,
+        config: this.config,
+      });
+      if (validationErrors.length > 0) {
+        const msg = validationErrors.join(' ');
+        this.db.run(
+          `UPDATE post_targets SET status='failed', attempts=?, lease_owner=NULL, lease_expires_at_utc=NULL,
+           last_error_code='preflight_validation', last_error_message=?, last_error_action='Fix the post content or media format for this channel and reschedule.', updated_at=? WHERE id=?`,
+          attemptNumber,
+          redactSecrets(msg),
+          new Date().toISOString(),
+          target.id
+        );
+        finishAttempt({ outcome: 'fatal_error', errorCode: 'preflight_validation', errorMessage: msg });
+        await emitNotification(this.db, this.config, {
+          workspaceId: target.workspace_id,
+          severity: 'error',
+          category: 'publish_failed',
+          title: `${adapter.capabilities.name} post blocked before publish`,
+          message: redactSecrets(msg),
+          actionUrl: '#/settings',
+        });
+        recomputeParentPostStatus(this.db, target.post_id);
+        return;
+      }
     }
 
     // Mark status = 'publishing' and increment attempts BEFORE calling remote API

@@ -4,6 +4,7 @@ import { classifyHttpFailure, safeFetch } from './http.js';
 import {
   composeCaptionWithHashtags,
   PlatformError,
+  validateMediaSpecs,
   type AnalyticsItem,
   type DecryptedAccount,
   type OAuthCallbackResult,
@@ -171,14 +172,20 @@ export const linkedinAdapter: PlatformAdapter = {
     const errors: string[] = [];
     if (!caption.trim() && media.length === 0) errors.push('LinkedIn requires text or media.');
     if (caption.length > 3000) errors.push(`LinkedIn commentary limit is 3,000 characters (currently ${caption.length}).`);
-    if (media.some((m) => m.kind === 'video')) {
-      errors.push('LinkedIn video upload is not yet implemented in this build; attach image(s), a PDF document, or a link.');
-    }
-    const imgs = media.filter((m) => m.kind === 'image');
-    const docs = media.filter((m) => m.kind === 'document');
-    if (imgs.length > 20) errors.push('LinkedIn supports up to 20 images per post.');
-    if (docs.length > 1) errors.push('LinkedIn supports at most 1 PDF document per post.');
-    if (imgs.length > 0 && docs.length > 0) errors.push('LinkedIn does not allow mixing images and a PDF document in the same post.');
+    errors.push(
+      ...validateMediaSpecs(media, {
+        platformName: 'LinkedIn',
+        allowedImageMimes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+        maxImageBytes: 5 * 1024 * 1024,
+        maxImagePixels: 36_152_320,
+        minImageAspect: 0.8,
+        maxImageAspect: 3.0,
+        maxImages: 20,
+        maxVideos: 0,
+        allowPdf: true,
+        maxDocBytes: 100 * 1024 * 1024,
+      })
+    );
     return errors;
   },
 
