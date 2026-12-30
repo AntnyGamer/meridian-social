@@ -19,7 +19,7 @@ npm run build
 NODE_ENV=development COOKIE_SECURE=false PORT=4100 npm start
 ```
 
-Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which automatically creates **The Moral Coalition** and **Personal** workspaces), and connect Bluesky immediately using an App Password or configure OAuth keys in `.env` (see `.env.example`).
+Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which initializes **The Moral Coalition**), and connect Bluesky immediately using an App Password or configure OAuth keys in `.env` (see `.env.example`).
 
 ## Scripts
 

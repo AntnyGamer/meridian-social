@@ -227,11 +227,10 @@ export const tiktokAdapter: PlatformAdapter = {
     if (!publishId) {
       if (videos.length >= 1) {
         const vid = videos[0];
-        const fileBuf = fs.readFileSync(vid.filePath);
-        const videoSize = fileBuf.length;
-        // Single-chunk up to 64 MB, otherwise 10 MB chunks per TikTok spec
+        const videoSize = fs.statSync(vid.filePath).size;
+        // Single-chunk up to 64 MB, otherwise 10 MB chunks read directly from disk (constant low RAM!)
         const chunkSize = videoSize <= 64 * 1024 * 1024 ? videoSize : 10 * 1024 * 1024;
-        const totalChunkCount = Math.floor(videoSize / chunkSize);
+        const totalChunkCount = Math.max(1, Math.floor(videoSize / chunkSize));
 
         input.markFinalPublishStarted();
         const initRes = await safeFetch('https://open.tiktokapis.com/v2/post/publish/video/init/', {
@@ -255,36 +254,59 @@ export const tiktokAdapter: PlatformAdapter = {
               source: 'FILE_UPLOAD',
               video_size: videoSize,
               chunk_size: chunkSize,
-              total_chunk_count: Math.max(1, totalChunkCount),
+              total_chunk_count: totalChunkCount,
             },
           }),
         });
-        if (!initRes.ok) throw classifyHttpFailure('TikTok Video Init', initRes);
+        const initErr = (initRes.json as Record<string, unknown> | null)?.error as Record<string, unknown> | undefined;
+        if (!initRes.ok || (initErr && typeof initErr.code === 'string' && initErr.code !== 'ok')) {
+          throw classifyHttpFailure('TikTok Video Init', initRes);
+        }
         const initData = ((initRes.json as Record<string, unknown>)?.data || {}) as Record<string, unknown>;
         publishId = String(initData.publish_id || '');
         const uploadUrl = String(initData.upload_url || '');
         input.saveResumeState({ tiktokPublishId: publishId });
 
-        // Upload chunks sequentially
-        const count = Math.max(1, totalChunkCount);
-        for (let idx = 0; idx < count; idx++) {
-          const start = idx * chunkSize;
-          const end = idx === count - 1 ? videoSize : start + chunkSize;
-          const slice = fileBuf.subarray(start, end);
-          const putRes = await safeFetch(uploadUrl, {
-            method: 'PUT',
-            platformName: 'TikTok Video Upload',
-            headers: {
-              'Content-Type': vid.asset.mime_type,
-              'Content-Length': String(slice.length),
-              'Content-Range': `bytes ${start}-${end - 1}/${videoSize}`,
-            },
-            body: slice,
-            timeoutMs: 180_000,
-          });
-          if (!putRes.ok) throw classifyHttpFailure('TikTok Video Upload', putRes);
+        // Stream chunks straight from disk via file descriptor (never load whole video into RAM!)
+        const fd = fs.openSync(vid.filePath, 'r');
+        try {
+          for (let idx = 0; idx < totalChunkCount; idx++) {
+            const start = idx * chunkSize;
+            const end = idx === totalChunkCount - 1 ? videoSize : start + chunkSize;
+            const len = end - start;
+            const chunkBuf = Buffer.allocUnsafe(len);
+            let bytesRead = 0;
+            while (bytesRead < len) {
+              const r = fs.readSync(fd, chunkBuf, bytesRead, len - bytesRead, start + bytesRead);
+              if (r <= 0) break;
+              bytesRead += r;
+            }
+            const slice = bytesRead === len ? chunkBuf : chunkBuf.subarray(0, bytesRead);
+            const putRes = await safeFetch(uploadUrl, {
+              method: 'PUT',
+              platformName: 'TikTok Video Upload',
+              headers: {
+                'Content-Type': vid.asset.mime_type,
+                'Content-Length': String(slice.length),
+                'Content-Range': `bytes ${start}-${start + slice.length - 1}/${videoSize}`,
+              },
+              body: slice,
+              timeoutMs: 180_000,
+            });
+            if (!putRes.ok) throw classifyHttpFailure('TikTok Video Upload', putRes);
+          }
+        } finally {
+          fs.closeSync(fd);
         }
       } else if (images.length > 0) {
+        if (!config.publicBaseUrl.startsWith('https://')) {
+          throw new PlatformError({
+            kind: 'validation',
+            code: 'https_required',
+            message: 'TikTok photo publishing requires a public HTTPS PUBLIC_BASE_URL.',
+            actionableHint: 'Configure PUBLIC_BASE_URL=https://social.themoralcoalition.org and verify domain prefix in TikTok Developer Portal.',
+          });
+        }
         input.markFinalPublishStarted();
         const initRes = await safeFetch('https://open.tiktokapis.com/v2/post/publish/content/init/', {
           method: 'POST',
@@ -312,7 +334,10 @@ export const tiktokAdapter: PlatformAdapter = {
             },
           }),
         });
-        if (!initRes.ok) throw classifyHttpFailure('TikTok Photo Init', initRes);
+        const photoErr = (initRes.json as Record<string, unknown> | null)?.error as Record<string, unknown> | undefined;
+        if (!initRes.ok || (photoErr && typeof photoErr.code === 'string' && photoErr.code !== 'ok')) {
+          throw classifyHttpFailure('TikTok Photo Init', initRes);
+        }
         publishId = String((((initRes.json as Record<string, unknown>)?.data) as Record<string, unknown>)?.publish_id || '');
         input.saveResumeState({ tiktokPublishId: publishId });
       }

@@ -128,7 +128,7 @@ test('YouTube adapter runs resumable init + PUT upload and flags Shorts', async 
 });
 
 test('Facebook, Instagram, and Threads container/publish flows work under mock', async () => {
-  const cfg = loadConfig({ NODE_ENV: 'test' });
+  const cfg = loadConfig({ NODE_ENV: 'test', PUBLIC_BASE_URL: 'https://social.themoralcoalition.org' });
   const { asset, filePath } = makeTmpImage();
   const orig = globalThis.fetch;
   try {
@@ -265,8 +265,8 @@ test('Pinterest switches cleanly between sandbox (Trial) and production (Standar
     return new Response(JSON.stringify({ id: 'pin_1' }), { status: 201, headers: { 'Content-Type': 'application/json' } });
   };
   try {
-    const sandboxCfg = loadConfig({ NODE_ENV: 'test', PINTEREST_ENV: 'sandbox' });
-    const prodCfg = loadConfig({ NODE_ENV: 'test', PINTEREST_ENV: 'production' });
+    const sandboxCfg = loadConfig({ NODE_ENV: 'test', PINTEREST_ENV: 'sandbox', PUBLIC_BASE_URL: 'https://social.themoralcoalition.org' });
+    const prodCfg = loadConfig({ NODE_ENV: 'test', PINTEREST_ENV: 'production', PUBLIC_BASE_URL: 'https://social.themoralcoalition.org' });
     const inp = baseInput({
       media: [asset],
       mediaFilePaths: [filePath],
@@ -281,4 +281,45 @@ test('Pinterest switches cleanly between sandbox (Trial) and production (Standar
   }
   assert.equal(seenUrls[0], 'https://api-sandbox.pinterest.com/v5/pins');
   assert.equal(seenUrls[1], 'https://api.pinterest.com/v5/pins');
+});
+
+test('Honest capability guards: LinkedIn/Pinterest/X reject unimplemented video & IG rejects http PUBLIC_BASE_URL', async () => {
+  const cfg = loadConfig({ NODE_ENV: 'test', PUBLIC_BASE_URL: 'http://127.0.0.1:4100' });
+  const { asset, filePath } = makeTmpImage();
+  const vid: MediaAssetRecord = { ...asset, kind: 'video', mime_type: 'video/mp4', filename_orig: 'clip.mp4' };
+  try {
+    assert.ok(PLATFORM_ADAPTERS.linkedin.validateDraft!({ title: '', caption: 'Hi', link: '', media: [vid], options: {}, config: cfg }).length > 0);
+    assert.ok(PLATFORM_ADAPTERS.pinterest.validateDraft!({ title: 'Pin', caption: 'Hi', link: '', media: [vid], options: { boardId: 'b1' }, config: cfg }).length > 0);
+    assert.ok(PLATFORM_ADAPTERS.x.validateDraft!({ title: '', caption: 'Hi', link: '', media: [vid], options: {}, config: cfg }).length > 0);
+    await assert.rejects(
+      () => PLATFORM_ADAPTERS.instagram.publish(cfg, baseAccount('instagram', 'business'), baseInput({ media: [asset], mediaFilePaths: [filePath], signedMediaUrls: ['http://127.0.0.1:4100/x'] })),
+      (err: unknown) => (err as { code?: string }).code === 'https_required'
+    );
+  } finally {
+    fs.unlinkSync(filePath);
+  }
+});
+
+test('TikTok detects HTTP 200 error payload when error.code !== ok', async () => {
+  const cfg = loadConfig({ NODE_ENV: 'test', TIKTOK_AUDITED: 'true', PUBLIC_BASE_URL: 'https://social.themoralcoalition.org' });
+  const { asset, filePath } = makeTmpImage();
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: { code: 'scope_not_authorized', message: 'Missing video.publish' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  try {
+    await assert.rejects(
+      () =>
+        PLATFORM_ADAPTERS.tiktok.publish(
+          cfg,
+          baseAccount('tiktok', 'creator'),
+          baseInput({ media: [asset], mediaFilePaths: [filePath], signedMediaUrls: ['https://social.themoralcoalition.org/a'], options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true } })
+        )
+    );
+  } finally {
+    globalThis.fetch = orig;
+    fs.unlinkSync(filePath);
+  }
 });

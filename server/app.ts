@@ -81,7 +81,7 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       sendText(
         res,
         200,
-        '<h1>Meridian Social API running</h1><p>Build the frontend with <code>npm run build:web</code> or run Vite dev server.</p>',
+        '<h1>TMC Social API running</h1><p>Build the frontend with <code>npm run build:web</code> or run Vite dev server.</p>',
         'text/html; charset=utf-8'
       );
       return;

@@ -183,6 +183,15 @@ export const threadsAdapter: PlatformAdapter = {
     const text = appendLinkIfMissing(composeCaptionWithHashtags(input.caption, input.hashtags), input.link).slice(0, 500);
     const replyControl = typeof input.options.replyControl === 'string' ? input.options.replyControl : undefined;
 
+    if (input.media.length > 0 && !config.publicBaseUrl.startsWith('https://')) {
+      throw new PlatformError({
+        kind: 'validation',
+        code: 'https_required',
+        message: 'Threads media publishing requires a publicly reachable HTTPS PUBLIC_BASE_URL so Meta can fetch media.',
+        actionableHint: 'Set PUBLIC_BASE_URL=https://social.themoralcoalition.org in .env.',
+      });
+    }
+
     const resume = (input.options._resume as Record<string, unknown> | undefined) || {};
     let containerId = typeof resume.threadsContainerId === 'string' ? resume.threadsContainerId : '';
 

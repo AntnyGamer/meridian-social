@@ -95,6 +95,7 @@ export const facebookAdapter: PlatformAdapter = {
       `https://graph.facebook.com/${v}/me/accounts?` +
         new URLSearchParams({
           fields: 'id,name,username,access_token,picture{url},fan_count',
+          limit: '100',
           access_token: longUserToken,
         }).toString(),
       { platformName: 'Facebook Pages' }
@@ -153,6 +154,14 @@ export const facebookAdapter: PlatformAdapter = {
       .map((m, i) => ({ asset: m, url: input.signedMediaUrls[i] }))
       .filter((x) => x.asset.kind === 'video');
 
+    if ((images.length > 0 || videos.length > 0) && !config.publicBaseUrl.startsWith('https://')) {
+      throw new PlatformError({
+        kind: 'validation',
+        code: 'https_required',
+        message: 'Facebook media publishing requires a publicly reachable HTTPS PUBLIC_BASE_URL.',
+        actionableHint: 'Set PUBLIC_BASE_URL=https://social.themoralcoalition.org in .env.',
+      });
+    }
     if (videos.length === 1) {
       input.markFinalPublishStarted();
       const res = await safeFetch(`${base}/videos`, {

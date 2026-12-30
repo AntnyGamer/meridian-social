@@ -128,7 +128,7 @@ export const instagramAdapter: PlatformAdapter = {
     const expiresIn = Number(longJson.expires_in || 60 * 86400);
 
     const pagesRes = await safeFetch(
-      `https://graph.facebook.com/${v}/me/accounts?fields=id,name,instagram_business_account{id,username,name,profile_picture_url}&access_token=${encodeURIComponent(longToken)}`,
+      `https://graph.facebook.com/${v}/me/accounts?fields=id,name,instagram_business_account{id,username,name,profile_picture_url}&limit=100&access_token=${encodeURIComponent(longToken)}`,
       { platformName: 'Instagram Business Discovery' }
     );
     if (!pagesRes.ok) throw classifyHttpFailure('Instagram Business Discovery', pagesRes);
@@ -203,6 +203,15 @@ export const instagramAdapter: PlatformAdapter = {
         code: 'ig_media_required',
         message: 'Instagram requires at least one image or video.',
         actionableHint: 'Attach an image or video before publishing to Instagram.',
+      });
+    }
+
+    if (!config.publicBaseUrl.startsWith('https://')) {
+      throw new PlatformError({
+        kind: 'validation',
+        code: 'https_required',
+        message: 'Instagram publishing requires a publicly reachable HTTPS PUBLIC_BASE_URL so Meta can fetch media.',
+        actionableHint: 'Set PUBLIC_BASE_URL=https://social.themoralcoalition.org in .env.',
       });
     }
 

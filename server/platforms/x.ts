@@ -37,7 +37,7 @@ export const xAdapter: PlatformAdapter = {
     supportsTextOnly: true,
     supportsImages: true,
     supportsCarousel: true,
-    supportsVideo: true,
+    supportsVideo: false,
     supportsLink: true,
     supportsTitle: false,
     supportsAnalytics: true,
@@ -126,6 +126,9 @@ export const xAdapter: PlatformAdapter = {
     }
     if (media.filter((m) => m.kind === 'image').length > 4) {
       errors.push('X allows up to 4 images per post.');
+    }
+    if (media.some((m) => m.kind === 'video')) {
+      errors.push('X video upload requires chunked v2 init/append/finalize (not yet implemented in this build); attach up to 4 images or text.');
     }
     return errors;
   },

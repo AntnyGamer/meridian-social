@@ -51,7 +51,7 @@ export const pinterestAdapter: PlatformAdapter = {
     supportsTextOnly: false,
     supportsImages: true,
     supportsCarousel: false,
-    supportsVideo: true,
+    supportsVideo: false,
     supportsLink: true,
     supportsTitle: true,
     supportsAnalytics: true,
@@ -126,7 +126,8 @@ export const pinterestAdapter: PlatformAdapter = {
 
   validateDraft({ title, caption, media, options }) {
     const errors: string[] = [];
-    if (!media.length) errors.push('Pinterest requires an image (or video).');
+    if (!media.length) errors.push('Pinterest requires an image.');
+    if (media.some((m) => m.kind !== 'image')) errors.push('Pinterest supports image pins only in this build (video registration not yet implemented).');
     if (!options.boardId) errors.push('Select a Pinterest Board ID before scheduling.');
     if (title.length > 100) errors.push('Pinterest pin titles are limited to 100 characters.');
     if (caption.length > 500) errors.push('Pinterest descriptions are limited to 500 characters.');
@@ -184,6 +185,22 @@ export const pinterestAdapter: PlatformAdapter = {
     }
 
     const first = input.media[0];
+    if (first.kind !== 'image') {
+      throw new PlatformError({
+        kind: 'validation',
+        code: 'pinterest_image_only',
+        message: 'Pinterest currently supports image pins only in this build.',
+        actionableHint: 'Attach a JPEG, PNG, or WebP image (2:3 vertical recommended).',
+      });
+    }
+    if (!config.publicBaseUrl.startsWith('https://')) {
+      throw new PlatformError({
+        kind: 'validation',
+        code: 'https_required',
+        message: 'Pinterest image pins require a publicly reachable HTTPS PUBLIC_BASE_URL.',
+        actionableHint: 'Set PUBLIC_BASE_URL=https://social.themoralcoalition.org in .env.',
+      });
+    }
     const url = input.signedMediaUrls[0];
     const description = composeCaptionWithHashtags(input.caption, input.hashtags).slice(0, 500);
     const body: Record<string, unknown> = {
@@ -192,10 +209,7 @@ export const pinterestAdapter: PlatformAdapter = {
       description,
       alt_text: String(input.options.altText || first.alt_text || '').slice(0, 500) || undefined,
       link: input.link || undefined,
-      media_source:
-        first.kind === 'image'
-          ? { source_type: 'image_url', url }
-          : { source_type: 'video_id', cover_image_url: input.signedMediaUrls[1] || url },
+      media_source: { source_type: 'image_url', url },
     };
 
     input.markFinalPublishStarted();

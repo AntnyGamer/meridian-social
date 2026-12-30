@@ -4,6 +4,7 @@ import { PlatformError, type RateLimitObservation } from './types.js';
 export interface SafeFetchOptions extends RequestInit {
   timeoutMs?: number;
   platformName?: string;
+  duplex?: 'half';
 }
 
 export interface SafeFetchResult {

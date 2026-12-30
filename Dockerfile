@@ -21,10 +21,9 @@ ENV NODE_ENV=production \
     PORT=4100 \
     DATA_DIR=/data
 
-# Create non-root runtime user and persistent data directories
-RUN groupadd --system meridian && useradd --system --gid meridian --home /app meridian \
-    && mkdir -p /data/media /data/backups \
-    && chown -R meridian:meridian /data /app
+# Use built-in `node` user (UID 1000 / GID 1000) so host bind-mount `./data` with `chown -R 1000:1000 data` matches cleanly!
+RUN mkdir -p /data/media /data/backups \
+    && chown -R node:node /data /app
 
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi \
@@ -33,7 +32,7 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/docs ./docs
 
-USER meridian
+USER node
 
 VOLUME ["/data"]
 EXPOSE 4100

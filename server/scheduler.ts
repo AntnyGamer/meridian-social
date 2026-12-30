@@ -448,8 +448,8 @@ export class Scheduler {
         category: 'publish_failed',
         title: `Verify ${amb.platform} post after restart`,
         message:
-          'The server restarted while sending this post. Meridian Social paused automatic retry to prevent duplicates. Verify whether it appeared before retrying.',
-        actionUrl: '#/activity',
+          'The server restarted while sending this post. TMC Social paused automatic retry to prevent duplicates. Verify whether it appeared before retrying.',
+        actionUrl: '#/settings',
       });
     }
 
@@ -578,7 +578,7 @@ export class Scheduler {
         this.db.run(`UPDATE social_accounts SET status='needs_reconnect', last_error=?, updated_at=? WHERE id=?`, redactSecrets(msg), new Date().toISOString(), accountRow.id);
         this.db.run(
           `UPDATE post_targets SET status='failed', attempts=?, lease_owner=NULL, lease_expires_at_utc=NULL,
-           last_error_code='token_refresh_failed', last_error_message=?, last_error_action='Reconnect this account in Accounts and click Retry.', updated_at=? WHERE id=?`,
+           last_error_code='token_refresh_failed', last_error_message=?, last_error_action='Reconnect this channel in Channels and click Retry.', updated_at=? WHERE id=?`,
           attemptNumber,
           redactSecrets(msg),
           new Date().toISOString(),
@@ -614,7 +614,7 @@ export class Scheduler {
         const msg = `Blocked by X monthly spend cap ($${(check.budgetCents / 100).toFixed(2)} cap, ~$${(est / 100000).toFixed(3)} estimated for this post).`;
         this.db.run(
           `UPDATE post_targets SET status='blocked_budget', attempts=?, estimated_cost_millicents=?, lease_owner=NULL, lease_expires_at_utc=NULL,
-           last_error_code='x_budget_cap', last_error_message=?, last_error_action='Raise the X monthly cap in Settings > Workspaces (and ensure console.x.com credits are funded), or remove the link/skip X.', updated_at=? WHERE id=?`,
+           last_error_code='x_budget_cap', last_error_message=?, last_error_action='Raise the X monthly cap in Settings > General & Security (and ensure console.x.com credits are funded), or remove the link/skip X.', updated_at=? WHERE id=?`,
           attemptNumber,
           est,
           msg,
@@ -827,7 +827,7 @@ export class Scheduler {
           category: 'publish_failed',
           title: `${adapter.capabilities.name} publish failed`,
           message: `${redactSecrets(pErr.message)} — ${pErr.actionableHint}`,
-          actionUrl: '#/activity',
+          actionUrl: '#/settings',
         });
         logActivity(this.db, {
           workspaceId: target.workspace_id,

@@ -36,7 +36,7 @@ export const linkedinAdapter: PlatformAdapter = {
     supportsTextOnly: true,
     supportsImages: true,
     supportsCarousel: true,
-    supportsVideo: true,
+    supportsVideo: false,
     supportsLink: true,
     supportsTitle: false,
     supportsAnalytics: true,
@@ -171,6 +171,9 @@ export const linkedinAdapter: PlatformAdapter = {
     const errors: string[] = [];
     if (!caption.trim() && media.length === 0) errors.push('LinkedIn requires text or media.');
     if (caption.length > 3000) errors.push(`LinkedIn commentary limit is 3,000 characters (currently ${caption.length}).`);
+    if (media.some((m) => m.kind === 'video')) {
+      errors.push('LinkedIn video upload is not yet implemented in this build; attach image(s), a PDF document, or a link.');
+    }
     return errors;
   },
 

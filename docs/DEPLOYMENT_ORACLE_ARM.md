@@ -84,7 +84,7 @@ chmod +x /opt/meridian-social/deploy/backup.sh
 
 ## Step 6: First-Run Setup
 
-Visit `https://social.themoralcoalition.org`, create your administrator account (10+ character password), verify the **The Moral Coalition** and **Personal** workspaces exist, and connect Bluesky / configured OAuth platforms.
+Visit `https://social.themoralcoalition.org`, create your administrator account (10+ character password), and connect Bluesky / configured OAuth channels for **The Moral Coalition**.
 
 ## Updating Safely
 

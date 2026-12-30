@@ -250,32 +250,42 @@ export function validateExternalHttpsUrl(rawUrl: string, allowHttpLocal = false)
     ) {
       throw new Error('Private or loopback hostnames are not permitted.');
     }
+    const isPrivateIpv4 = (a: number, b: number): boolean =>
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127);
+
     const ipType = net.isIP(hostname);
     if (ipType === 4) {
-      const parts = hostname.split('.').map((p) => Number.parseInt(p, 10));
-      const [a, b] = parts;
-      if (
-        a === 0 ||
-        a === 10 ||
-        a === 127 ||
-        (a === 169 && b === 254) ||
-        (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168) ||
-        (a === 100 && b >= 64 && b <= 127)
-      ) {
+      const [a, b] = hostname.split('.').map((p) => Number.parseInt(p, 10));
+      if (isPrivateIpv4(a, b)) {
         throw new Error('Private, loopback, or metadata IP addresses are not permitted.');
       }
     } else if (ipType === 6) {
+      // WHATWG URL canonicalizes IPv4-mapped IPv6 (e.g. ::ffff:172.16.0.1 -> ::ffff:ac10:1)!
+      // Decode both dotted-decimal AND hex forms back to IPv4 octets before checking ranges.
+      const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(hostname);
+      const mappedDot = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+      if (mappedHex) {
+        const hi = Number.parseInt(mappedHex[1], 16);
+        if (isPrivateIpv4((hi >> 8) & 0xff, hi & 0xff)) {
+          throw new Error('Private, loopback, or metadata IPv6-mapped IPv4 addresses are not permitted.');
+        }
+      } else if (mappedDot) {
+        if (isPrivateIpv4(Number.parseInt(mappedDot[1], 10), Number.parseInt(mappedDot[2], 10))) {
+          throw new Error('Private, loopback, or metadata IPv6-mapped IPv4 addresses are not permitted.');
+        }
+      }
       if (
         hostname === '::1' ||
         hostname === '::' ||
         hostname.startsWith('fc') ||
         hostname.startsWith('fd') ||
-        hostname.startsWith('fe80') ||
-        hostname.startsWith('::ffff:127.') ||
-        hostname.startsWith('::ffff:10.') ||
-        hostname.startsWith('::ffff:169.254.') ||
-        hostname.startsWith('::ffff:192.168.')
+        hostname.startsWith('fe80')
       ) {
         throw new Error('Private or loopback IPv6 addresses are not permitted.');
       }
@@ -289,7 +299,7 @@ export function validateExternalHttpsUrl(rawUrl: string, allowHttpLocal = false)
  */
 const SECRET_PATTERNS: RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
-  /(access_token|refresh_token|client_secret|app_secret|password|authorization|code|secret|sig)=([^&\s"']+)/gi,
+  /(?<![a-z_])(access_token|refresh_token|client_secret|app_secret|password|authorization|code|secret|sig)=([^&\s"']+)/gi,
   /("?(?:access_token|refresh_token|client_secret|app_secret|password|authorization|secret|token)"?\s*:\s*")([^"]+)(")/gi,
   /EAA[A-Za-z0-9]{20,}/g,
   /THQ[A-Za-z0-9_-]{20,}/g,
@@ -306,10 +316,29 @@ export function redactSecrets(input: string): string {
   return out;
 }
 
+function isTrustedProxyPeer(remoteAddr: string | undefined): boolean {
+  if (!remoteAddr) return false;
+  const addr = remoteAddr.replace(/^::ffff:/, '');
+  return (
+    addr === '127.0.0.1' ||
+    addr === '::1' ||
+    addr.startsWith('10.') ||
+    addr.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(addr)
+  );
+}
+
 export function getClientIp(req: http.IncomingMessage): string {
-  const fwd = req.headers['x-real-ip'] || req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim().slice(0, 64);
+  const peer = req.socket?.remoteAddress;
+  if (isTrustedProxyPeer(peer)) {
+    const realIp = req.headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim()) {
+      return realIp.split(',')[0].trim().slice(0, 64);
+    }
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim().slice(0, 64);
+    }
   }
-  return (req.socket?.remoteAddress || 'unknown').slice(0, 64);
+  return (peer || 'unknown').slice(0, 64);
 }

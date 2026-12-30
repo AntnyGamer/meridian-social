@@ -4,6 +4,7 @@ import { generateId } from '../crypto.js';
 import { logActivity } from '../notify.js';
 import { localIsoToUtc, utcToLocalParts, formatLocalIso, isValidTimeZone } from '../timezone.js';
 import { recomputeParentPostStatus } from '../scheduler.js';
+import { composeCaptionWithHashtags } from '../platforms/types.js';
 import { getAdapter } from '../platforms/registry.js';
 import type { MediaAssetRecord } from '../media.js';
 import type { RecurrenceFrequency } from '../recurrence.js';
@@ -93,7 +94,7 @@ function hydratePost(ctx: RouteContext, p: Record<string, unknown>): Record<stri
 function validateTargets(
   ctx: RouteContext,
   workspaceId: string,
-  base: { title: string; content: string; link: string; mediaIds: string[] },
+  base: { title: string; content: string; link: string; hashtags: string[]; mediaIds: string[] },
   targets: TargetPayload[],
   mode: string
 ): Array<{ platform: string; warnings: string[]; estimatedCostMillicents: number }> {
@@ -101,8 +102,13 @@ function validateTargets(
   for (const tgt of targets) {
     const adapter = getAdapter(tgt.platform);
     if (!adapter) throw new HttpError(400, `Unsupported platform: ${tgt.platform}`);
+    if (mode !== 'draft' && tgt.platform === 'reddit' && !ctx.config.platforms.redditClientId) {
+      throw new HttpError(400, 'Reddit automatic publishing is unavailable without approved legacy/enterprise API credentials.');
+    }
     const title = tgt.titleOverride ?? base.title;
-    const caption = tgt.captionOverride ?? base.content;
+    const rawCaption = tgt.captionOverride ?? base.content;
+    const tags = tgt.hashtagsOverride ?? base.hashtags;
+    const captionWithTags = composeCaptionWithHashtags(rawCaption, tags);
     const link = tgt.linkOverride ?? base.link;
     const mediaIds = tgt.mediaIdsOverride ?? base.mediaIds;
     const media: MediaAssetRecord[] = mediaIds
@@ -112,7 +118,7 @@ function validateTargets(
     const errs = adapter.validateDraft
       ? adapter.validateDraft({
           title,
-          caption,
+          caption: captionWithTags,
           link,
           media,
           options: tgt.platformOptions || {},
@@ -125,7 +131,7 @@ function validateTargets(
       throw new HttpError(400, `${adapter.capabilities.name}: ${errs.join(' ')}`);
     }
 
-    const est = adapter.estimateCostMillicents ? adapter.estimateCostMillicents({ caption, link, config: ctx.config }) : 0;
+    const est = adapter.estimateCostMillicents ? adapter.estimateCostMillicents({ caption: captionWithTags, link, config: ctx.config }) : 0;
     results.push({ platform: tgt.platform, warnings: errs, estimatedCostMillicents: est });
   }
   return results;
@@ -346,8 +352,9 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       conds.push('status = ?');
       params.push(status);
     }
+    const limitClause = startUtc && endUtc ? '' : 'LIMIT 2000';
     const rows = db.all<Record<string, unknown>>(
-      `SELECT * FROM posts WHERE ${conds.join(' AND ')} ORDER BY COALESCE(scheduled_at_utc, updated_at) ASC LIMIT 1000`,
+      `SELECT * FROM posts WHERE ${conds.join(' AND ')} ORDER BY COALESCE(scheduled_at_utc, updated_at) DESC ${limitClause}`,
       ...params
     );
     sendJson(res, 200, { posts: rows.map((r) => hydratePost(ctx, r)) });
@@ -392,7 +399,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
     const hashtags = Array.isArray(body.hashtags) ? body.hashtags.map((h) => String(h).trim()).filter(Boolean) : [];
     const mediaIds = Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [];
 
-    const checks = validateTargets(ctx, ws.id, { title: baseTitle, content: baseContent, link: baseLink, mediaIds }, targets, mode);
+    const checks = validateTargets(ctx, ws.id, { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds }, targets, mode);
 
     const postId = generateId('pst');
     const now = new Date().toISOString();
@@ -547,11 +554,25 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             if (!acc && plat === 'reddit' && !config.platforms.redditClientId) {
               throw new Error('Reddit requires approved legacy/enterprise API credentials.');
             }
+            const adapter = getAdapter(plat)!;
             const opts: Record<string, unknown> = {};
             if (plat === 'reddit' && item.subreddit) {
               opts.subreddit = item.subreddit;
               if (item.flairText) opts.flairText = item.flairText;
               opts.postType = item.link ? 'link' : 'self';
+            }
+            const rowErrs = adapter.validateDraft
+              ? adapter.validateDraft({
+                  title: item.title || '',
+                  caption: composeCaptionWithHashtags(item.content || '', item.hashtags || []),
+                  link: item.link || '',
+                  media: [],
+                  options: opts,
+                  config,
+                })
+              : [];
+            if (rowErrs.length > 0) {
+              throw new Error(`${adapter.capabilities.name}: ${rowErrs.join(' ')}`);
             }
             db.run(
               `INSERT INTO post_targets
@@ -635,7 +656,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       validateTargets(
         ctx,
         String(existing.workspace_id),
-        { title: baseTitle, content: baseContent, link: baseLink, mediaIds },
+        { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds },
         body.targets,
         mode || (existing.status === 'draft' ? 'draft' : 'schedule')
       );
@@ -725,6 +746,14 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
 
   // Drag-and-drop reschedule endpoint: POST /api/posts/:id/reschedule
   if (sub === 'reschedule' && method === 'POST') {
+    const editableCount = db.get<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM post_targets WHERE post_id = ? AND status IN ('draft','scheduled')`,
+      postId
+    )?.c ?? 0;
+    const totalCount = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM post_targets WHERE post_id = ?', postId)?.c ?? 0;
+    if (totalCount > 0 && editableCount === 0) {
+      throw new HttpError(400, 'Cannot reschedule a published, active, or failed post. Open it to edit or retry.');
+    }
     const body = await readJsonBody<{ scheduledLocalIso?: string; scheduledTimezone?: string }>(ctx.req);
     if (!body.scheduledLocalIso) throw new HttpError(400, 'scheduledLocalIso is required.');
     const tz = body.scheduledTimezone && isValidTimeZone(body.scheduledTimezone)

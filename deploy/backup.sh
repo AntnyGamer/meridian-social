@@ -12,9 +12,13 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$BACKUP_DIR"
 
 # 1. Atomic hot SQLite snapshot (zero downtime, WAL-safe)
+# Works for BOTH Docker Compose deployments and bare-metal systemd!
 DB_FILE="$DATA_DIR/meridian.sqlite"
 SNAP_FILE="$BACKUP_DIR/meridian-$STAMP.sqlite"
-if [ -f "$DB_FILE" ]; then
+if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' | grep -qx 'meridian-social'; then
+  docker exec meridian-social node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/meridian.sqlite'); db.exec(\"VACUUM INTO '/data/backups/meridian-$STAMP.sqlite'\"); db.close();"
+  gzip -9 "$SNAP_FILE"
+elif [ -f "$DB_FILE" ]; then
   node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.argv[1]); db.exec(\"VACUUM INTO '\" + process.argv[2].replace(/'/g, \"''\") + \"'\"); db.close();" "$DB_FILE" "$SNAP_FILE"
   gzip -9 "$SNAP_FILE"
 fi

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { Readable } from 'node:stream';
 import type { AppConfig } from '../config.js';
 import { classifyHttpFailure, safeFetch } from './http.js';
 import {
@@ -244,7 +245,7 @@ export const youtubeAdapter: PlatformAdapter = {
       input.saveResumeState({ ytUploadUrl: uploadUrl });
     }
 
-    const fileBuf = fs.readFileSync(videoPath);
+    // Stream video straight from disk so large YouTube uploads never blow the 512 MB RAM cap!
     input.markFinalPublishStarted();
     const putRes = await safeFetch(uploadUrl, {
       method: 'PUT',
@@ -254,8 +255,9 @@ export const youtubeAdapter: PlatformAdapter = {
         'Content-Type': video.mime_type,
         'Content-Length': String(video.size_bytes),
       },
-      body: fileBuf,
-      timeoutMs: 300_000,
+      body: Readable.toWeb(fs.createReadStream(videoPath)) as unknown as BodyInit,
+      duplex: 'half',
+      timeoutMs: 600_000,
     });
     if (!putRes.ok) {
       if (putRes.status === 404 || putRes.status === 410) {

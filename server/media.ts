@@ -234,16 +234,29 @@ export function handleMultipartUpload(
 
     const filePromises: Array<Promise<UploadResult>> = [];
     const tempFiles: string[] = [];
+    const activeWriteStreams: fs.WriteStream[] = [];
     let altText = '';
     let tagsRaw = '';
     let failed = false;
+    let finished = false;
+
+    const cleanupTempFiles = () => {
+      for (const ws of activeWriteStreams) {
+        if (!ws.destroyed) ws.destroy();
+      }
+      for (const tf of tempFiles) safeUnlink(tf);
+    };
 
     const fail = (err: Error) => {
       if (failed) return;
       failed = true;
-      for (const tf of tempFiles) safeUnlink(tf);
+      cleanupTempFiles();
       reject(err);
     };
+
+    req.on('aborted', () => {
+      if (!finished) fail(new Error('Upload was aborted before finishing.'));
+    });
 
     busboy.on('field', (name, val) => {
       if (name === 'altText') altText = String(val).slice(0, 1000);
@@ -256,6 +269,7 @@ export function handleMultipartUpload(
       tempFiles.push(tempPath);
 
       const writeStream = fs.createWriteStream(tempPath, { mode: 0o600 });
+      activeWriteStreams.push(writeStream);
       const hash = crypto.createHash('sha256');
       const headerChunks: Buffer[] = [];
       let headerBytes = 0;
@@ -336,7 +350,10 @@ export function handleMultipartUpload(
         return;
       }
       Promise.all(filePromises)
-        .then(resolve)
+        .then((res) => {
+          finished = true;
+          resolve(res);
+        })
         .catch((err) => fail(err instanceof Error ? err : new Error('Upload processing failed.')));
     });
 

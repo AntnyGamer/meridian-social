@@ -123,16 +123,29 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     });
     assert.equal(resch.status, 200);
 
-    // 8. Bulk CSV import
+    // 8. Bulk CSV import validates rows (valid Bluesky passes, invalid IG text-only skipped!)
     const bulkRes = await req('/api/posts/bulk', {
       method: 'POST',
       body: JSON.stringify({
         workspaceId: 'ws_moral_coalition',
-        items: [{ title: 'Bulk 1', content: 'Hello', scheduledLocalIso: '2027-01-05T11:00', platforms: ['bluesky'] }],
+        items: [
+          { title: 'Bulk 1', content: 'Hello', scheduledLocalIso: '2027-01-05T11:00', platforms: ['bluesky'] },
+          { title: 'Bad IG', content: 'Text only cannot post to IG', scheduledLocalIso: '2027-01-05T12:00', platforms: ['instagram'] },
+        ],
       }),
     });
     assert.equal(bulkRes.status, 200);
-    assert.equal(((await bulkRes.json()) as { createdCount: number }).createdCount, 1);
+    const bulkJson = (await bulkRes.json()) as { createdCount: number; errors: Array<{ row: number }> };
+    assert.equal(bulkJson.createdCount, 1);
+    assert.equal(bulkJson.errors.length, 1);
+
+    // 8b. Rescheduling an already published post must be rejected cleanly
+    db.run(`UPDATE post_targets SET status = 'published' WHERE post_id = ?`, post.id);
+    const badResch = await req(`/api/posts/${post.id}/reschedule`, {
+      method: 'POST',
+      body: JSON.stringify({ scheduledLocalIso: '2027-01-09T14:30', scheduledTimezone: 'America/New_York' }),
+    });
+    assert.equal(badResch.status, 400);
 
     // 9. Exports: JSON excludes secrets & CSV neutralizes formula injection
     const jsonExp = await (await req('/api/exports/workspace.json?workspaceId=ws_moral_coalition')).json();

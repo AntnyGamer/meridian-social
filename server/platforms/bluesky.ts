@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { Readable } from 'node:stream';
 import type { AppConfig } from '../config.js';
 import { deterministicRkey } from '../crypto.js';
 import { validateExternalHttpsUrl } from '../security.js';
@@ -127,7 +128,7 @@ export const blueskyAdapter: PlatformAdapter = {
     tierLabel: 'Free · Ready Immediately',
     authMode: 'app_password',
     maxTextLength: 300,
-    maxImages: 4, // Safe cross-client limit (expanded to 10 in newer Bluesky apps)
+    maxImages: 10,
     maxVideoSizeMb: 300,
     supportsTextOnly: true,
     supportsImages: true,
@@ -242,7 +243,7 @@ export const blueskyAdapter: PlatformAdapter = {
       embed = { $type: 'app.bsky.embed.images', images: uploadedImages };
     } else if (videos.length === 1) {
       const vid = videos[0];
-      const fileBuf = fs.readFileSync(input.mediaFilePaths[input.media.indexOf(vid)]);
+      const vidPath = input.mediaFilePaths[input.media.indexOf(vid)];
       // Step 1: Request service auth token for video.bsky.app
       const svcAuthRes = await safeFetch(
         `${pds}/xrpc/com.atproto.server.getServiceAuth?aud=did%3Aweb%3Avideo.bsky.app&lxm=com.atproto.repo.uploadBlob&exp=${Math.floor(Date.now() / 1000) + 1800}`,
@@ -266,9 +267,11 @@ export const blueskyAdapter: PlatformAdapter = {
             headers: {
               Authorization: `Bearer ${serviceToken}`,
               'Content-Type': vid.mime_type,
+              'Content-Length': String(vid.size_bytes),
             },
-            body: fileBuf,
-            timeoutMs: 120_000,
+            body: Readable.toWeb(fs.createReadStream(vidPath)) as unknown as BodyInit,
+            duplex: 'half',
+            timeoutMs: 300_000,
           }
         );
         if (!upRes.ok) throw classifyHttpFailure('Bluesky Video', upRes);

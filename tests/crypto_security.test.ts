@@ -85,6 +85,10 @@ test('SSRF validator rejects loopback, link-local metadata, and private IPs', ()
   assert.throws(() => validateExternalHttpsUrl('https://10.0.0.5/internal'));
   assert.throws(() => validateExternalHttpsUrl('https://192.168.1.1/router'));
   assert.throws(() => validateExternalHttpsUrl('https://[::1]/secret'));
+  assert.throws(() => validateExternalHttpsUrl('https://[::ffff:127.0.0.1]/admin'));
+  assert.throws(() => validateExternalHttpsUrl('https://[::ffff:172.16.0.1]/internal'));
+  assert.throws(() => validateExternalHttpsUrl('https://[::ffff:169.254.169.254]/meta'));
+  assert.doesNotThrow(() => validateExternalHttpsUrl('https://[2606:2800:220:1:248:1893:25c8:1946]/'));
 });
 
 test('Magic-byte sniffing accepts valid PNG/JPEG/MP4/PDF and blocks SVG/HTML/JS', () => {
@@ -103,10 +107,12 @@ test('Magic-byte sniffing accepts valid PNG/JPEG/MP4/PDF and blocks SVG/HTML/JS'
   assert.equal(detectMediaByMagicBytes(html, 'evil.jpg'), null);
 });
 
-test('redactSecrets strips Bearer, query params, JSON secrets, and Meta/Threads tokens', () => {
+test('redactSecrets strips Bearer, query params, JSON secrets, and Meta/Threads tokens without mangling error_code', () => {
   const raw =
-    'Authorization: Bearer sk_live_ABCDEF123456; ?access_token=topsecret&x=1; {"refresh_token":"r_999"}; EAA123456789012345678901234; THQabcde1234567890123456789';
+    'Authorization: Bearer sk_live_ABCDEF123456; ?error_code=rate_limited&access_token=topsecret&code=oauth_code_1; {"refresh_token":"r_999"}; EAA123456789012345678901234; THQabcde1234567890123456789';
   const cleaned = redactSecrets(raw);
+  assert.ok(cleaned.includes('error_code=rate_limited'), 'Non-secret error_code must stay readable');
+  assert.ok(!cleaned.includes('oauth_code_1'), 'OAuth code query param must be redacted');
   assert.ok(!cleaned.includes('sk_live_ABCDEF123456'));
   assert.ok(!cleaned.includes('topsecret'));
   assert.ok(!cleaned.includes('r_999'));
