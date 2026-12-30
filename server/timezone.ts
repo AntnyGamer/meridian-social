@@ -1,6 +1,6 @@
 /**
  * Strict IANA timezone & DST utilities powered by standard Intl.DateTimeFormat.
- * Zero external timezone library required (ICU tzdata is bundled in Node.js 24).
+ * Zero external timezone library required (ICU tzdata is bundled in Node.js 26 LTS).
  */
 
 export interface LocalDateTimeParts {

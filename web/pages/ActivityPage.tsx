@@ -21,7 +21,6 @@ interface ActivityResponse {
     last_error_code: string | null;
     last_error_message: string | null;
     last_error_action: string | null;
-    estimated_cost_millicents: number;
     post_title: string;
     post_preview: string;
     account_name: string | null;

@@ -119,7 +119,6 @@ export interface PostTarget {
   nextRetryAtUtc?: string | null;
   remotePostId?: string | null;
   remotePostUrl?: string | null;
-  estimatedCostMillicents?: number;
   lastErrorCode?: string | null;
   lastErrorMessage?: string | null;
   lastErrorAction?: string | null;

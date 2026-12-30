@@ -413,7 +413,7 @@ export class Scheduler {
     const adapter = getAdapter(target.platform);
 
     const finishAttempt = (params: {
-      outcome: 'success' | 'retryable_error' | 'fatal_error' | 'rate_limited' | 'auth_expired' | 'budget_blocked';
+      outcome: 'success' | 'retryable_error' | 'fatal_error' | 'rate_limited' | 'auth_expired';
       httpStatus?: number | null;
       errorCode?: string | null;
       errorMessage?: string | null;
@@ -748,7 +748,7 @@ export class Scheduler {
           target.id
         );
         finishAttempt({
-          outcome: pErr.kind === 'auth_expired' ? 'auth_expired' : pErr.kind === 'paid_required' ? 'budget_blocked' : 'fatal_error',
+          outcome: pErr.kind === 'auth_expired' ? 'auth_expired' : 'fatal_error',
           httpStatus: pErr.httpStatus,
           errorCode: pErr.code,
           errorMessage: pErr.message,

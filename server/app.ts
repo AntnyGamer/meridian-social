@@ -488,7 +488,7 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       const history = db.all<Record<string, unknown>>(
         `SELECT t.id, t.post_id, t.platform, t.account_type, t.status, t.scheduled_at_utc, t.published_at_utc,
                 t.attempts, t.max_attempts, t.next_retry_at_utc, t.remote_post_url,
-                t.last_error_code, t.last_error_message, t.last_error_action, t.estimated_cost_millicents,
+                t.last_error_code, t.last_error_message, t.last_error_action,
                 p.title AS post_title, p.base_content AS post_preview, a.display_name AS account_name
          FROM post_targets t
          JOIN posts p ON p.id = t.post_id

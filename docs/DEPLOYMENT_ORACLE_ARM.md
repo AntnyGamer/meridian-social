@@ -97,4 +97,4 @@ docker compose up -d --build
 npm ci && npm run build && sudo systemctl restart meridian-social
 ```
 
-Database migrations run transactionally on startup; scheduled posts survive restarts safely.
+Database tables initialize cleanly on startup; scheduled posts survive restarts safely.

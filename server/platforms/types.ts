@@ -22,7 +22,6 @@ export type PublishErrorKind =
   | 'transient'
   | 'validation'
   | 'policy_blocked'
-  | 'paid_required'
   | 'ambiguous_timeout'; // Request sent; response lost. Do NOT blindly auto-retry non-idempotent POSTs!
 
 export class PlatformError extends Error {
@@ -180,7 +179,6 @@ export interface PlatformAdapter {
     options: Record<string, unknown>;
     config: AppConfig;
   }): string[];
-  estimateCostMillicents?(input: { caption: string; link: string; config: AppConfig }): number;
   publish(config: AppConfig, account: DecryptedAccount, input: PublishInput): Promise<PublishResult>;
   refreshToken?(config: AppConfig, account: DecryptedAccount): Promise<TokenRefreshResult>;
   fetchAnalytics?(config: AppConfig, account: DecryptedAccount): Promise<AnalyticsItem[]>;

@@ -82,7 +82,6 @@ function hydratePost(ctx: RouteContext, p: Record<string, unknown>): Record<stri
       nextRetryAtUtc: t.next_retry_at_utc,
       remotePostId: t.remote_post_id,
       remotePostUrl: t.remote_post_url,
-      estimatedCostMillicents: t.estimated_cost_millicents,
       lastErrorCode: t.last_error_code,
       lastErrorMessage: t.last_error_message,
       lastErrorAction: t.last_error_action,
@@ -97,8 +96,7 @@ function validateTargets(
   base: { title: string; content: string; link: string; hashtags: string[]; mediaIds: string[] },
   targets: TargetPayload[],
   mode: string
-): Array<{ platform: string; warnings: string[]; estimatedCostMillicents: number }> {
-  const results: Array<{ platform: string; warnings: string[]; estimatedCostMillicents: number }> = [];
+): void {
   for (const tgt of targets) {
     const adapter = getAdapter(tgt.platform);
     if (!adapter) throw new HttpError(400, `Unsupported platform: ${tgt.platform}`);
@@ -127,11 +125,7 @@ function validateTargets(
     if (mode !== 'draft' && errs.length > 0) {
       throw new HttpError(400, `${adapter.capabilities.name}: ${errs.join(' ')}`);
     }
-
-    const est = adapter.estimateCostMillicents ? adapter.estimateCostMillicents({ caption: captionWithTags, link, config: ctx.config }) : 0;
-    results.push({ platform: tgt.platform, warnings: errs, estimatedCostMillicents: est });
   }
-  return results;
 }
 
 export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
@@ -422,7 +416,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
     const hashtags = Array.isArray(body.hashtags) ? body.hashtags.map((h) => String(h).trim()).filter(Boolean) : [];
     const mediaIds = Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [];
 
-    const checks = validateTargets(ctx, ws.id, { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds }, targets, mode);
+    validateTargets(ctx, ws.id, { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds }, targets, mode);
 
     const postId = generateId('pst');
     const now = new Date().toISOString();
@@ -452,7 +446,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
 
       for (let i = 0; i < targets.length; i++) {
         const tgt = targets[i];
-        const est = checks[i]?.estimatedCostMillicents ?? 0;
         const tgtStatus = mode === 'draft' ? 'draft' : 'scheduled';
         // Validate account belongs to THIS workspace (no cross-workspace hijacking!)
         let accountId: string | null = null;
@@ -468,8 +461,8 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
         }
         db.run(
           `INSERT INTO post_targets
-           (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, estimated_cost_millicents, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           generateId('tgt'),
           postId,
           ws.id,
@@ -486,7 +479,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
           tgtStatus,
           scheduledUtc,
           config.maxRetryAttempts,
-          est,
           now,
           now
         );
@@ -662,9 +654,8 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
     const hashtags = body.hashtags !== undefined ? body.hashtags : JSON.parse(String(existing.hashtags_json || '[]'));
     const mediaIds = body.mediaIds !== undefined ? body.mediaIds : JSON.parse(String(existing.media_ids_json || '[]'));
 
-    let patchChecks: Array<{ platform: string; warnings: string[]; estimatedCostMillicents: number }> = [];
     if (Array.isArray(body.targets)) {
-      patchChecks = validateTargets(
+      validateTargets(
         ctx,
         String(existing.workspace_id),
         { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds },
@@ -716,11 +707,10 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             accountId = acc.id;
           }
           const st = effMode === 'draft' ? 'draft' : 'scheduled';
-          const est = patchChecks[i]?.estimatedCostMillicents ?? 0;
           db.run(
             `INSERT INTO post_targets
-             (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, estimated_cost_millicents, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             generateId('tgt'),
             postId,
             String(existing.workspace_id),
@@ -737,7 +727,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             st,
             scheduledUtc,
             config.maxRetryAttempts,
-            est,
             now,
             now
           );
