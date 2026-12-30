@@ -10,6 +10,9 @@ import type { MediaAssetRecord } from './media.js';
 import { formatLocalIso, isValidTimeZone, localIsoToUtc, utcToLocalParts } from './timezone.js';
 import { recomputeParentPostStatus, type Scheduler } from './scheduler.js';
 import { readJsonBody, sendJson } from './httpUtil.js';
+import { getClientIp, RateLimiter } from './security.js';
+
+const mcpAuthLimiter = new RateLimiter();
 
 interface JsonRpcReq {
   jsonrpc?: string;
@@ -176,7 +179,9 @@ function validateArgsForPlatforms(
   const title = String(args.title || '');
   const caption = String(args.caption || '');
   const link = String(args.link || '');
-  const hashtags = Array.isArray(args.hashtags) ? args.hashtags.map((h) => String(h).trim()).filter(Boolean) : [];
+  const hashtags = Array.isArray(args.hashtags)
+    ? args.hashtags.map((h) => String(h).trim()).filter(Boolean).slice(0, 50)
+    : [];
   const mediaIds = Array.isArray(args.mediaIds) ? args.mediaIds.map(String) : [];
   const platformOptions = (args.platformOptions && typeof args.platformOptions === 'object' ? args.platformOptions : {}) as Record<string, Record<string, unknown>>;
 
@@ -317,8 +322,22 @@ async function runTool(
     const title = String(args.title || '').slice(0, 300);
     const caption = String(args.caption || '');
     const link = String(args.link || '').slice(0, 2000);
-    const hashtags = Array.isArray(args.hashtags) ? args.hashtags.map((h) => String(h).trim()).filter(Boolean) : [];
+    const hashtags = Array.isArray(args.hashtags)
+      ? args.hashtags.map((h) => String(h).trim()).filter(Boolean).slice(0, 50)
+      : [];
     const mediaIds = Array.isArray(args.mediaIds) ? args.mediaIds.map(String) : [];
+    const unconnectedPlatforms = check.platforms.filter(
+      (pid) => !db.get('SELECT id FROM social_accounts WHERE workspace_id = ? AND platform = ? LIMIT 1', ws.id, pid)
+    );
+    if (mode === 'publish_now' && unconnectedPlatforms.length > 0) {
+      return {
+        isError: true,
+        data: {
+          error: `Connect account(s) first before publish_now: ${unconnectedPlatforms.join(', ')}.`,
+          unconnectedPlatforms,
+        },
+      };
+    }
     const platformOptions = (args.platformOptions && typeof args.platformOptions === 'object' ? args.platformOptions : {}) as Record<string, Record<string, unknown>>;
     const postId = generateId('pst');
     const nowIso = new Date().toISOString();
@@ -387,6 +406,7 @@ async function runTool(
         timezone: tz,
         dstNote,
         warnings: mode === 'draft' ? check.errors : [],
+        unconnectedPlatforms,
       },
     };
   }
@@ -447,6 +467,13 @@ export async function handleMcpRequest(
 ): Promise<void> {
   const auth = isAuthorizedMcp(req, config);
   if (!auth.ok) {
+    if (auth.status === 401 || auth.status === 403) {
+      const rl = mcpAuthLimiter.check(`mcp:${getClientIp(req)}`, 20, 15 * 60_000);
+      if (!rl.allowed) {
+        sendJson(res, 429, { error: `Too many failed MCP auth attempts. Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
+    }
     sendJson(res, auth.status, { error: auth.error });
     return;
   }
@@ -458,7 +485,12 @@ export async function handleMcpRequest(
     return;
   }
 
-  const rpc = await readJsonBody<JsonRpcReq>(req, 1024 * 1024);
+  const rawBody = await readJsonBody<unknown>(req, 1024 * 1024);
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid JSON-RPC request object.' } });
+    return;
+  }
+  const rpc = rawBody as JsonRpcReq;
   const id = rpc.id ?? null;
 
   if (rpc.method === 'notifications/initialized') {

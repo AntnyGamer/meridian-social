@@ -5,8 +5,11 @@ dist/
 
 # Local secrets & runtime data
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.key
+*.pem
+.dev-keys/
 data/
 backups/
 *.sqlite
