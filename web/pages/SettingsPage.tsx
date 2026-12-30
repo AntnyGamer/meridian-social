@@ -42,8 +42,10 @@ export function SettingsPage({
   };
 
   useEffect(() => {
-    loadAux();
-  }, []);
+    if (tab === 'backups' || tab === 'health') {
+      loadAux();
+    }
+  }, [tab]);
 
   const saveGeneral = async (e: FormEvent) => {
     e.preventDefault();

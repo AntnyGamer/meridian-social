@@ -158,13 +158,32 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     assert.equal(bulkJson.createdCount, 1);
     assert.equal(bulkJson.errors.length, 1);
 
-    // 8b. Rescheduling an already published post must be rejected cleanly
+    // 8b. Rescheduling or manually retrying an already published post/target must be rejected cleanly (no duplicates!)
     db.run(`UPDATE post_targets SET status = 'published' WHERE post_id = ?`, post.id);
+    const pubTarget = db.get<{ id: string }>('SELECT id FROM post_targets WHERE post_id = ? LIMIT 1', post.id)!;
     const badResch = await req(`/api/posts/${post.id}/reschedule`, {
       method: 'POST',
       body: JSON.stringify({ scheduledLocalIso: '2027-01-09T14:30', scheduledTimezone: 'America/New_York' }),
     });
     assert.equal(badResch.status, 400);
+    const badRetry = await req(`/api/targets/${pubTarget.id}/retry`, { method: 'POST' });
+    assert.equal(badRetry.status, 409);
+
+    // 8c. Deleting a media asset referenced by an active recurring series must be blocked (409)
+    db.run(
+      `INSERT INTO media_assets (id, workspace_id, filename_orig, storage_key, mime_type, kind, size_bytes, sha256, created_at)
+       VALUES ('med_rec_lock', 'ws_moral_coalition', 'rec.png', 'rec.png', 'image/png', 'image', 12, 'cafebabe', ?)`,
+      new Date().toISOString()
+    );
+    db.run(
+      `INSERT INTO recurrence_rules (id, workspace_id, name, frequency, time_of_day, timezone, starts_on, active, template_payload_json, created_at, updated_at)
+       VALUES ('rec_lock', 'ws_moral_coalition', 'Series', 'daily', '09:00', 'America/New_York', '2027-02-01', 1, ?, ?, ?)`,
+      JSON.stringify({ mediaIds: ['med_rec_lock'], targets: [{ platform: 'bluesky' }] }),
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
+    const badDelMedia = await req('/api/media/med_rec_lock', { method: 'DELETE' });
+    assert.equal(badDelMedia.status, 409);
 
     // 9. Exports: JSON excludes secrets & CSV neutralizes formula injection
     const jsonExp = await (await req('/api/exports/workspace.json?workspaceId=ws_moral_coalition')).json();

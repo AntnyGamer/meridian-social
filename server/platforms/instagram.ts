@@ -286,7 +286,14 @@ export const instagramAdapter: PlatformAdapter = {
       input.saveResumeState({ igContainerId: containerId });
     }
 
-    await pollContainerReady(v, containerId, account.accessToken);
+    try {
+      await pollContainerReady(v, containerId, account.accessToken);
+    } catch (err) {
+      if (err instanceof PlatformError && (err.code === 'ig_container_error' || err.code === 'ig_container_expired')) {
+        input.saveResumeState({ igContainerId: '' });
+      }
+      throw err;
+    }
 
     input.markFinalPublishStarted();
     const pubRes = await safeFetch(`${base}/media_publish`, {

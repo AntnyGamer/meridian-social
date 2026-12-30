@@ -275,7 +275,6 @@ export const tiktokAdapter: PlatformAdapter = {
         const initData = ((initRes.json as Record<string, unknown>)?.data || {}) as Record<string, unknown>;
         publishId = String(initData.publish_id || '');
         const uploadUrl = String(initData.upload_url || '');
-        input.saveResumeState({ tiktokPublishId: publishId });
 
         // Stream chunks straight from disk via file descriptor (never load whole video into RAM!)
         const fd = fs.openSync(vid.filePath, 'r');
@@ -311,6 +310,8 @@ export const tiktokAdapter: PlatformAdapter = {
         } finally {
           fs.closeSync(fd);
         }
+        // Save publishId ONLY after all chunks upload so retries never poll an incomplete upload.
+        if (publishId) input.saveResumeState({ tiktokPublishId: publishId });
       } else if (images.length > 0) {
         if (!config.publicBaseUrl.startsWith('https://')) {
           throw new PlatformError({

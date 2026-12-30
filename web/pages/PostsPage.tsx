@@ -80,8 +80,9 @@ export function PostsPage({
         timezone: workspace.timezone,
         items,
       });
+      const firstErr = res.errors[0] ? ` (e.g. Row ${res.errors[0].row}: ${res.errors[0].message})` : '';
       onToast(
-        `Scheduled ${res.createdCount} post(s).${res.errors.length ? ` Skipped ${res.errors.length} invalid row(s).` : ''}`,
+        `Scheduled ${res.createdCount} post(s).${res.errors.length ? ` Skipped ${res.errors.length} invalid row(s)${firstErr}.` : ''}`,
         res.errors.length ? 'info' : 'success'
       );
       setShowBulk(false);
@@ -131,7 +132,7 @@ export function PostsPage({
           {templates.length === 0 ? (
             <div className="card empty-state" style={{ gridColumn: '1 / -1' }}>
               <FileText size={24} className="faint" />
-              <p>No templates yet. Click &ldquo;Save Template&rdquo; inside the composer to reuse post formats.</p>
+              <p>No templates yet. Click &ldquo;Template&rdquo; inside the composer to reuse post formats.</p>
             </div>
           ) : (
             templates.map((tpl) => (

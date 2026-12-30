@@ -302,6 +302,7 @@ export const blueskyAdapter: PlatformAdapter = {
           break;
         }
         if (js.state === 'JOB_STATE_FAILED') {
+          input.saveResumeState({ bskyVideoJobId: '' });
           throw new PlatformError({
             kind: 'validation',
             code: 'bsky_video_failed',

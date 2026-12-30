@@ -101,7 +101,11 @@ export function CalendarView({
       return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ref);
     }
     if (mode === 'week') {
-      return `Week of ${weekDates[0]} → ${weekDates[6]}`;
+      const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const fmtYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      const [sy, sm, sd] = weekDates[0].split('-').map(Number);
+      const [ey, em, ed] = weekDates[6].split('-').map(Number);
+      return `${fmt.format(new Date(Date.UTC(sy, sm - 1, sd, 12)))} – ${fmtYear.format(new Date(Date.UTC(ey, em - 1, ed, 12)))}`;
     }
     return new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(ref);
   }, [anchorDate, mode, weekDates]);

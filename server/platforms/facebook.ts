@@ -143,6 +143,9 @@ export const facebookAdapter: PlatformAdapter = {
     }
     const videos = media.filter((m) => m.kind === 'video');
     const images = media.filter((m) => m.kind === 'image');
+    if (videos.length > 0 && images.length > 0) {
+      errors.push('Facebook Pages do not allow mixing images and video in the same post.');
+    }
     if (videos.length > 1) errors.push('Facebook supports 1 video per post.');
     if (images.length > 10) errors.push('Facebook supports up to 10 images per post.');
     return errors;

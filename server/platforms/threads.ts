@@ -274,7 +274,14 @@ export const threadsAdapter: PlatformAdapter = {
     }
 
     if (input.media.length > 0) {
-      await pollThreadsContainer(v, containerId, account.accessToken);
+      try {
+        await pollThreadsContainer(v, containerId, account.accessToken);
+      } catch (err) {
+        if (err instanceof PlatformError && (err.code === 'threads_error' || err.code === 'threads_expired')) {
+          input.saveResumeState({ threadsContainerId: '' });
+        }
+        throw err;
+      }
     }
 
     input.markFinalPublishStarted();

@@ -150,7 +150,9 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       const exp = Number.parseInt(ctx.url.searchParams.get('exp') || '0', 10);
       const sig = ctx.url.searchParams.get('sig') || '';
       if (!verifyMediaAccess(mediaId, exp, sig, config.mediaSigningSecret)) {
-        sendError(res, 403, 'Invalid or expired media signature.');
+        const ip = getClientIp(req);
+        const rl = authLimiter.check(`pubmedia:${ip}`, 30, 60_000);
+        sendError(res, rl.allowed ? 403 : 429, rl.allowed ? 'Invalid or expired media signature.' : 'Too many invalid media requests.');
         return;
       }
       const asset = db.get<MediaAssetRecord>('SELECT * FROM media_assets WHERE id = ?', mediaId);
@@ -431,13 +433,21 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
         return;
       }
       if (method === 'DELETE') {
-        const inUse = db.get<{ c: number }>(
+        const inPosts = db.get<{ c: number }>(
           `SELECT COUNT(*) AS c FROM posts WHERE workspace_id = ? AND status IN ('scheduled','publishing') AND media_ids_json LIKE ?`,
           asset.workspace_id,
           `%"${asset.id}"%`
         );
-        if (inUse && inUse.c > 0) {
-          throw new HttpError(409, `Cannot delete: this asset is attached to ${inUse.c} scheduled post(s). Remove it from those posts first.`);
+        if (inPosts && inPosts.c > 0) {
+          throw new HttpError(409, `Cannot delete: this asset is attached to ${inPosts.c} scheduled post(s). Remove it from those posts first.`);
+        }
+        const inRec = db.get<{ c: number }>(
+          `SELECT COUNT(*) AS c FROM recurrence_rules WHERE workspace_id = ? AND active = 1 AND template_payload_json LIKE ?`,
+          asset.workspace_id,
+          `%"${asset.id}"%`
+        );
+        if (inRec && inRec.c > 0) {
+          throw new HttpError(409, `Cannot delete: this asset is used by ${inRec.c} active recurring series. Pause or delete the series first.`);
         }
         db.run('DELETE FROM media_assets WHERE id = ?', asset.id);
         safeUnlink(getMediaFilePath(config, asset));
@@ -501,18 +511,21 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     const retryMatch = /^\/api\/targets\/([^/]+)\/retry$/.exec(pathname);
     if (retryMatch && method === 'POST') {
       const user = requireAuth(ctx);
-      const tgt = db.get<{ id: string; post_id: string; workspace_id: string; platform: string }>(
-        'SELECT id, post_id, workspace_id, platform FROM post_targets WHERE id = ?',
+      const tgt = db.get<{ id: string; post_id: string; workspace_id: string; platform: string; status: string }>(
+        'SELECT id, post_id, workspace_id, platform, status FROM post_targets WHERE id = ?',
         retryMatch[1]
       );
       if (!tgt) throw new HttpError(404, 'Publish target not found.');
+      if (tgt.status === 'published' || tgt.status === 'publishing' || tgt.status === 'leased') {
+        throw new HttpError(409, 'This target is already published or currently publishing.');
+      }
       const now = new Date().toISOString();
       db.run(
         `UPDATE post_targets
          SET status='scheduled', scheduled_at_utc=?, next_retry_at_utc=NULL,
              lease_owner=NULL, lease_expires_at_utc=NULL, remote_publish_started_at=NULL,
              attempts=0, updated_at=?
-         WHERE id=?`,
+         WHERE id=? AND status NOT IN ('published','publishing','leased')`,
         now,
         now,
         tgt.id

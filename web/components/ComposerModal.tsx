@@ -119,6 +119,17 @@ export function ComposerModal({
 
   const previewPlatform: PlatformId = activeTab === 'base' ? selectedPlatforms[0] || 'bluesky' : activeTab;
 
+  // Allow closing composer cleanly with Escape key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showMediaPicker) setShowMediaPicker(false);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showMediaPicker, onClose]);
+
   // Fetch Pinterest boards when Pinterest tab active & connected
   useEffect(() => {
     if (activeTab !== 'pinterest') return;
@@ -288,7 +299,12 @@ export function ComposerModal({
     setBaseLink(tpl.baseLink);
     setHashtagsRaw(tpl.hashtags.join(' '));
     setMediaIds(tpl.mediaIds);
-    if (tpl.targetPlatforms.length) setSelectedPlatforms(tpl.targetPlatforms);
+    if (tpl.targetPlatforms.length) {
+      setSelectedPlatforms(tpl.targetPlatforms);
+      if (activeTab !== 'base' && !tpl.targetPlatforms.includes(activeTab)) {
+        setActiveTab('base');
+      }
+    }
   };
 
   const handleDelete = async () => {
@@ -740,9 +756,12 @@ export function ComposerModal({
                             type="button"
                             className={`btn btn-sm ${recWeekdays.includes(idx) ? 'btn-primary' : ''}`}
                             onClick={() =>
-                              setRecWeekdays((prev) =>
-                                prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx].sort()
-                              )
+                              setRecWeekdays((prev) => {
+                                if (prev.includes(idx)) {
+                                  return prev.length > 1 ? prev.filter((x) => x !== idx) : prev;
+                                }
+                                return [...prev, idx].sort();
+                              })
                             }
                           >
                             {d}

@@ -328,6 +328,35 @@ test('LinkedIn presigned upload strips Authorization header and non-LinkedIn ada
         headers: { 'Content-Type': 'application/json' },
       });
     await assert.rejects(() => queryTikTokCreatorInfo('tok'));
+
+    // Facebook must reject mixing image + video
+    const vid: MediaAssetRecord = { ...asset, kind: 'video', mime_type: 'video/mp4', filename_orig: 'clip.mp4' };
+    assert.ok(
+      PLATFORM_ADAPTERS.facebook.validateDraft!({ title: '', caption: 'Mix', link: '', media: [asset, vid], options: {}, config: cfg }).length > 0
+    );
+
+    // Instagram clears dead container ID when Meta reports EXPIRED/ERROR so retry starts fresh
+    const igCfg = loadConfig({ NODE_ENV: 'test', PUBLIC_BASE_URL: 'https://social.themoralcoalition.org' });
+    const cleared: Array<Record<string, unknown>> = [];
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ status_code: 'EXPIRED', status: 'Container expired' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    await assert.rejects(() =>
+      PLATFORM_ADAPTERS.instagram.publish(
+        igCfg,
+        baseAccount('instagram', 'business'),
+        baseInput({
+          media: [asset],
+          mediaFilePaths: [filePath],
+          signedMediaUrls: ['https://social.themoralcoalition.org/m'],
+          options: { _resume: { igContainerId: 'dead_c1' } },
+          saveResumeState: (patch) => cleared.push(patch),
+        })
+      )
+    );
+    assert.equal(cleared[0]?.igContainerId, '');
   } finally {
     globalThis.fetch = orig;
     fs.unlinkSync(filePath);
