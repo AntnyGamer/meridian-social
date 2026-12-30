@@ -102,9 +102,6 @@ function validateTargets(
   for (const tgt of targets) {
     const adapter = getAdapter(tgt.platform);
     if (!adapter) throw new HttpError(400, `Unsupported platform: ${tgt.platform}`);
-    if (mode !== 'draft' && tgt.platform === 'reddit' && !ctx.config.platforms.redditClientId) {
-      throw new HttpError(400, 'Reddit automatic publishing is unavailable without approved legacy/enterprise API credentials.');
-    }
     const title = tgt.titleOverride ?? base.title;
     const rawCaption = tgt.captionOverride ?? base.content;
     const tags = tgt.hashtagsOverride ?? base.hashtags;
@@ -457,9 +454,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
         const tgt = targets[i];
         const est = checks[i]?.estimatedCostMillicents ?? 0;
         const tgtStatus = mode === 'draft' ? 'draft' : 'scheduled';
-        if (mode !== 'draft' && tgt.platform === 'reddit' && !ctx.config.platforms.redditClientId) {
-          throw new HttpError(400, 'Reddit automatic publishing is unavailable without approved legacy/enterprise API credentials.');
-        }
         // Validate account belongs to THIS workspace (no cross-workspace hijacking!)
         let accountId: string | null = null;
         if (tgt.accountId) {
@@ -532,8 +526,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
         hashtags?: string[];
         scheduledLocalIso?: string;
         platforms?: string[];
-        subreddit?: string;
-        flairText?: string;
       }>;
     }>(ctx.req);
     const ws = requireWorkspace(db, body.workspaceId);
@@ -577,16 +569,8 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
           );
           for (const plat of platforms) {
             const acc = accounts.find((a) => a.platform === plat);
-            if (!acc && plat === 'reddit' && !config.platforms.redditClientId) {
-              throw new Error('Reddit requires approved legacy/enterprise API credentials.');
-            }
             const adapter = getAdapter(plat)!;
             const opts: Record<string, unknown> = {};
-            if (plat === 'reddit' && item.subreddit) {
-              opts.subreddit = item.subreddit;
-              if (item.flairText) opts.flairText = item.flairText;
-              opts.postType = item.link ? 'link' : 'self';
-            }
             const rowErrs = adapter.validateDraft
               ? adapter.validateDraft({
                   title: item.title || '',

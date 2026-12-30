@@ -183,7 +183,7 @@ export function CalendarView({
             <option value="all">All channels</option>
             {(availablePlatforms && availablePlatforms.length > 0
               ? availablePlatforms
-              : (Object.keys(PLATFORM_META) as PlatformId[]).filter((pid) => pid !== 'reddit')
+              : (Object.keys(PLATFORM_META) as PlatformId[])
             ).map((pid) => (
               <option key={pid} value={pid}>{PLATFORM_META[pid].name}</option>
             ))}

@@ -42,7 +42,7 @@ export function PostPreviewCard({
   return (
     <div className="preview-card">
       <div className="preview-head">
-        {platform !== 'reddit' && accountName === 'The Moral Coalition' ? (
+        {accountName === 'The Moral Coalition' ? (
           <img src="/brand/tmc-logo.webp" alt={accountName} className="preview-avatar preview-avatar-img" />
         ) : (
           <div className="preview-avatar" style={{ background: meta.bg, color: meta.color }}>
@@ -51,28 +51,19 @@ export function PostPreviewCard({
         )}
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>
-            {platform === 'reddit'
-              ? `r/${String(options.subreddit || 'subreddit')}`
-              : accountName || meta.name}
+            {accountName || meta.name}
           </div>
           <div className="faint" style={{ fontSize: 11.5 }}>
-            {platform === 'reddit'
-              ? `Posted by ${accountHandle || 'u/account'} · just now`
-              : `${accountHandle ? `@${accountHandle.replace(/^@/, '')}` : meta.name} · Scheduled preview`}
+            {accountHandle ? `@${accountHandle.replace(/^@/, '')}` : meta.name} · Scheduled preview
           </div>
         </div>
         <span className="pill pill-slate">{meta.name}</span>
       </div>
 
-      {/* Reddit / YouTube / Pinterest Title */}
-      {(platform === 'reddit' || platform === 'youtube' || platform === 'pinterest') && title && (
+      {/* YouTube / Pinterest Title */}
+      {(platform === 'youtube' || platform === 'pinterest') && title && (
         <div style={{ padding: '11px 13px 0', fontWeight: 700, fontSize: 15 }}>
           {title}
-          {platform === 'reddit' && Boolean(options.flairText) && (
-            <span className="pill pill-blue" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
-              {String(options.flairText)}
-            </span>
-          )}
           {platform === 'youtube' && Boolean(options.isShort) && (
             <span className="pill pill-red" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
               Short
@@ -133,7 +124,7 @@ export function PostPreviewCard({
       )}
 
       {/* Link Card */}
-      {link && ['facebook', 'linkedin', 'bluesky', 'reddit', 'pinterest'].includes(platform) && (
+      {link && ['facebook', 'linkedin', 'bluesky', 'pinterest'].includes(platform) && (
         <div className="preview-link-box">
           <div style={{ fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {link.replace(/^https?:\/\//, '')}

@@ -5,15 +5,13 @@ export type PlatformId =
   | 'instagram'
   | 'threads'
   | 'linkedin'
-  | 'reddit'
   | 'tiktok'
   | 'pinterest';
 
 export type SupportTier =
   | 'ready_free'
   | 'dev_mode_free'
-  | 'approval_required'
-  | 'policy_closed';
+  | 'approval_required';
 
 export interface AuthUser {
   id: string;

@@ -72,21 +72,13 @@ No developer portal required.
 
 ---
 
-## 7. X / Twitter — Excluded (Paid API Only)
+## 7. X / Twitter & Reddit — Removed
 
-X / Twitter was removed from TMC Social because it discontinued its free tier and charges pay-per-use API credits (`~$0.015`/post text, `~$0.200`/post with URL).
-
----
-
-## 8. Reddit — Legacy / Approved Keys Only (Hidden From UI Otherwise)
-
-- New public Data API requests closed **October 31, 2026** under Reddit's Responsible Builder Policy.
-- **If you already hold a grandfathered/approved Reddit OAuth web app**, add Redirect URI `https://social.themoralcoalition.org/api/oauth/callback/reddit` and set `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and `REDDIT_USER_AGENT` in `.env` to enable it automatically.
-- **Otherwise:** leave those keys blank and Reddit stays hidden (automated-only publishing).
+Both X / Twitter (paid pay-per-use credits only) and Reddit (public Data API closed October 31, 2026) were removed from TMC Social.
 
 ---
 
-## 9. TikTok (Content Posting API v2) — Free, Audit Required for Public
+## 8. TikTok (Content Posting API v2) — Free, Audit Required for Public
 
 1. Go to [TikTok for Developers](https://developers.tiktok.com/) → Create App → Add **Login Kit** and **Content Posting API** (enable Direct Post).
 2. Add Redirect URI:
@@ -97,7 +89,7 @@ X / Twitter was removed from TMC Social because it discontinued its free tier an
 
 ---
 
-## 10. Pinterest (API v5) — Free, Standard Access Review
+## 9. Pinterest (API v5) — Free, Standard Access Review
 
 1. Go to [Pinterest Developers](https://developers.pinterest.com/) (requires Pinterest Business account) → Create App.
 2. Add Redirect URI:

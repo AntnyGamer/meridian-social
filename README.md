@@ -2,12 +2,12 @@
 
 A self-hosted, zero-subscription alternative to Metricool tailored for **The Moral Coalition** (`themoralcoalition.org`), matched to TMC's editorial visual identity (`#5e4d8b` / `#252333` / `#f8f7fa`).
 
-- **Automated, free publishing only:** shows only the 8 free official automated APIs (Bluesky, YouTube & Shorts, Facebook Pages, Instagram, Threads, LinkedIn, TikTok, Pinterest). Paid X/Twitter (no free tier), manual handoff workflows, and policy-closed Reddit are excluded.
+- **Automated, free publishing only:** supports the 8 free official automated APIs (Bluesky, YouTube & Shorts, Facebook Pages, Instagram, Threads, LinkedIn, TikTok, Pinterest). Paid X/Twitter and closed public Reddit were removed.
 - **Modern, simple single-organization UI:** opens straight into the drag-and-drop **Calendar**, with streamlined tabs for **Posts**, **Media**, **Insights**, **Channels**, and **Settings** (no multi-workspace clutter).
 - **No artificial limits:** unlimited scheduled posts, published posts, connected channels, templates, recurring series, and media uploads.
 - **Tiny resource footprint:** single Node.js 24 process + built-in `node:sqlite` (WAL mode, `synchronous = FULL`), **no PostgreSQL, no Redis, no Temporal, no native C++ addons** (runs identically on `linux/amd64` and Oracle Cloud `linux/arm64`).
 - **Security first:** AES-256-GCM token encryption (AAD-bound per account), `scrypt` password hashing, `HttpOnly` + `SameSite=Lax` sessions, CSRF Origin enforcement, magic-byte upload validation (SVG/HTML blocked), HMAC-SHA256 expiring signed media fetch URLs for pull-based APIs, SSRF protection, CSV formula neutralization, and secret redaction in logs/errors.
-- **Honest platform support:** clearly separates free/ready APIs, dev-mode APIs, and approval-gated free APIs. Paid X/Twitter and closed public Reddit requests are intentionally excluded.
+- **Honest platform support:** clearly separates free/ready APIs, dev-mode APIs, and approval-gated free APIs.
 
 ## Quick Start (Local Development)
 
@@ -25,7 +25,7 @@ Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which 
 
 - `npm run typecheck` — strict TypeScript check for backend and frontend.
 - `npm run build` — compiles `server/` to `dist/server/` and bundles `web/` to `dist/web/`.
-- `npm run test:build` — compiles and runs all 33 unit, security, scheduler, DST, mock-adapter, media-dedup, and end-to-end API integration tests via `node:test`.
+- `npm run test:build` — compiles and runs all 32 unit, security, scheduler, DST, mock-adapter, media-dedup, and end-to-end API integration tests via `node:test`.
 - `npm start` — starts the production server and background scheduler.
 
 ## Documentation

@@ -82,11 +82,11 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     assert.equal(wsData.workspaces.length, 1);
     assert.equal(wsData.workspaces[0].name, 'The Moral Coalition');
 
-    // 6. Platforms endpoint exposes only the 8 free automated platforms (excludes paid X and unconfigured Reddit)
+    // 6. Platforms endpoint exposes only the 8 free automated platforms (excludes removed X and Reddit)
     const platRes = (await (await req('/api/platforms')).json()) as { platforms: Array<{ id: string }> };
     assert.equal(platRes.platforms.length, 8);
-    assert.ok(!platRes.platforms.some((p) => p.id === 'reddit'), 'Unconfigured Reddit must stay hidden from auto-publish UI');
-    assert.ok(!platRes.platforms.some((p) => p.id === 'x'), 'Paid X must be excluded from zero-cost app');
+    assert.ok(!platRes.platforms.some((p) => p.id === 'reddit'), 'Reddit must be excluded');
+    assert.ok(!platRes.platforms.some((p) => p.id === 'x'), 'Paid X must be excluded');
 
     // Reject X schedule attempt cleanly
     const xBlock = await req('/api/posts', {
@@ -120,7 +120,7 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     const { post } = (await postRes.json()) as { post: { id: string; targets: Array<{ status: string }> } };
     assert.equal(post.targets[0].status, 'scheduled');
 
-    // Reject unconfigured Reddit schedule attempt cleanly (no manual handoff!)
+    // Reject removed Reddit schedule attempt cleanly
     const redditBlock = await req('/api/posts', {
       method: 'POST',
       body: JSON.stringify({
@@ -130,7 +130,7 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
         mode: 'schedule',
         scheduledLocalIso: '2026-12-31T10:00',
         scheduledTimezone: 'America/New_York',
-        targets: [{ platform: 'reddit', accountId: null, platformOptions: { subreddit: 'ethics', postType: 'self' } }],
+        targets: [{ platform: 'reddit', accountId: null }],
       }),
     });
     assert.equal(redditBlock.status, 400);
@@ -190,7 +190,7 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     assert.equal(brandRes.headers.get('content-type'), 'image/webp');
     assert.equal(brandRes.headers.get('cache-control'), 'public, max-age=86400');
 
-    // 13. Pass 4: Recurring series rejects empty targets and unconfigured Reddit
+    // 13. Pass 4: Recurring series rejects empty targets and removed platforms
     const badRecEmpty = await req('/api/recurrences', {
       method: 'POST',
       body: JSON.stringify({

@@ -3,7 +3,6 @@ import { HttpError, readJsonBody, redirect, requireAuth, requireWorkspace, sendJ
 import { decryptSecret, encryptSecret, generateId, generatePkce, randomToken, sha256Hex } from '../crypto.js';
 import { logActivity } from '../notify.js';
 import { createBlueskySession } from '../platforms/bluesky.js';
-import { fetchRedditFlairs, fetchRedditSubreddits } from '../platforms/reddit.js';
 import { fetchPinterestBoards } from '../platforms/pinterest.js';
 import { queryTikTokCreatorInfo } from '../platforms/tiktok.js';
 import { getAdapter } from '../platforms/registry.js';
@@ -376,23 +375,6 @@ export async function handleAccountsRoutes(ctx: RouteContext): Promise<boolean> 
     );
     const updated = db.get<DbAccount>('SELECT * FROM social_accounts WHERE id = ?', row.id)!;
     sendJson(res, 200, { account: serializeAccount(updated) });
-    return true;
-  }
-
-  if (sub === 'reddit-subreddits' && method === 'GET') {
-    if (row.platform !== 'reddit') throw new HttpError(400, 'Not a Reddit account.');
-    const dec = decryptAccountRow(row, config);
-    const subreddits = await fetchRedditSubreddits(config, dec.accessToken);
-    sendJson(res, 200, { subreddits });
-    return true;
-  }
-
-  if (sub === 'reddit-flairs' && method === 'GET') {
-    if (row.platform !== 'reddit') throw new HttpError(400, 'Not a Reddit account.');
-    const subreddit = ctx.url.searchParams.get('subreddit') || '';
-    const dec = decryptAccountRow(row, config);
-    const data = await fetchRedditFlairs(config, dec.accessToken, subreddit);
-    sendJson(res, 200, data);
     return true;
   }
 

@@ -90,7 +90,7 @@ export function ComposerModal({
         captionOverride: existingTgt?.captionOverride || '',
         titleOverride: existingTgt?.titleOverride || '',
         linkOverride: existingTgt?.linkOverride || '',
-        options: existingTgt?.platformOptions || (p.id === 'reddit' ? { postType: 'self' } : p.id === 'youtube' ? { privacyStatus: 'public', categoryId: '22', isShort: false } : {}),
+        options: existingTgt?.platformOptions || (p.id === 'youtube' ? { privacyStatus: 'public', categoryId: '22', isShort: false } : {}),
       };
     }
     return map;
@@ -103,8 +103,7 @@ export function ComposerModal({
   const [recEndsOn, setRecEndsOn] = useState('');
   const [recName, setRecName] = useState('');
 
-  // Dynamic lookups (Reddit flairs, Pinterest boards, TikTok creator info)
-  const [redditFlairs, setRedditFlairs] = useState<Array<{ id: string; text: string }>>([]);
+  // Dynamic lookups (Pinterest boards, TikTok creator info)
   const [pinterestBoards, setPinterestBoards] = useState<Array<{ id: string; name: string }>>([]);
   const [tiktokCreator, setTiktokCreator] = useState<{
     creatorUsername?: string;
@@ -149,20 +148,6 @@ export function ComposerModal({
       .then((r) => setTiktokCreator(r.creatorInfo))
       .catch(() => setTiktokCreator(null));
   }, [activeTab, perPlatform.tiktok?.accountId]);
-
-  const loadRedditFlairs = async () => {
-    const accId = perPlatform.reddit?.accountId;
-    const sub = String(perPlatform.reddit?.options.subreddit || '').trim();
-    if (!accId || !sub) return;
-    try {
-      const r = await api.get<{ flairs: Array<{ id: string; text: string }> }>(
-        `/api/accounts/${accId}/reddit-flairs?subreddit=${encodeURIComponent(sub)}`
-      );
-      setRedditFlairs(r.flairs);
-    } catch {
-      setRedditFlairs([]);
-    }
-  };
 
   const togglePlatform = (id: PlatformId) => {
     setSelectedPlatforms((prev) => {
@@ -532,89 +517,6 @@ export function ComposerModal({
                   </div>
 
                   {/* Platform-Specific Controls */}
-                  {activeTab === 'reddit' && (
-                    <div className="card" style={{ background: 'var(--surface-subtle)', padding: 14 }}>
-                      <div className="card-title mb-3" style={{ fontSize: 13 }}>Reddit Settings</div>
-                      <div className="two-col" style={{ gap: 10 }}>
-                        <div className="field">
-                          <label>Subreddit (without r/)</label>
-                          <div className="row" style={{ flexWrap: 'nowrap' }}>
-                            <input
-                              className="input"
-                              placeholder="e.g. ethics"
-                              value={String(activePlatState.options.subreddit || '')}
-                              onChange={(e) => updatePlatOption('reddit', 'subreddit', e.target.value)}
-                            />
-                            {activePlatState.accountId && (
-                              <button type="button" className="btn btn-sm" onClick={() => void loadRedditFlairs()}>
-                                Load Flairs
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <div className="field">
-                          <label>Post Type</label>
-                          <select
-                            className="select"
-                            value={String(activePlatState.options.postType || 'self')}
-                            onChange={(e) => updatePlatOption('reddit', 'postType', e.target.value)}
-                          >
-                            <option value="self">Text / Self Post</option>
-                            <option value="link">Link Post</option>
-                            <option value="image">Image Post</option>
-                            <option value="video">Video Post</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div className="two-col" style={{ gap: 10 }}>
-                        <div className="field">
-                          <label>Flair</label>
-                          {redditFlairs.length > 0 ? (
-                            <select
-                              className="select"
-                              value={String(activePlatState.options.flairId || '')}
-                              onChange={(e) => {
-                                const f = redditFlairs.find((x) => x.id === e.target.value);
-                                updatePlatOption('reddit', 'flairId', e.target.value);
-                                updatePlatOption('reddit', 'flairText', f?.text || '');
-                              }}
-                            >
-                              <option value="">No flair</option>
-                              {redditFlairs.map((f) => (
-                                <option key={f.id} value={f.id}>{f.text}</option>
-                              ))}
-                            </select>
-                          ) : (
-                            <input
-                              className="input"
-                              placeholder="Flair text (optional)"
-                              value={String(activePlatState.options.flairText || '')}
-                              onChange={(e) => updatePlatOption('reddit', 'flairText', e.target.value)}
-                            />
-                          )}
-                        </div>
-                        <div className="row" style={{ alignSelf: 'center', marginTop: 8 }}>
-                          <label className="row" style={{ fontSize: 12.5 }}>
-                            <input
-                              type="checkbox"
-                              checked={Boolean(activePlatState.options.nsfw)}
-                              onChange={(e) => updatePlatOption('reddit', 'nsfw', e.target.checked)}
-                            />
-                            NSFW
-                          </label>
-                          <label className="row" style={{ fontSize: 12.5 }}>
-                            <input
-                              type="checkbox"
-                              checked={Boolean(activePlatState.options.spoiler)}
-                              onChange={(e) => updatePlatOption('reddit', 'spoiler', e.target.checked)}
-                            />
-                            Spoiler
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
                   {activeTab === 'youtube' && (
                     <div className="card" style={{ background: 'var(--surface-subtle)', padding: 14 }}>
                       <div className="two-col" style={{ gap: 10 }}>

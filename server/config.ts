@@ -46,9 +46,6 @@ export interface AppConfig {
     linkedinClientSecret: string;
     linkedinApiVersion: string;
     linkedinOrgEnabled: boolean;
-    redditClientId: string;
-    redditClientSecret: string;
-    redditUserAgent: string;
     tiktokClientKey: string;
     tiktokClientSecret: string;
     tiktokAudited: boolean;
@@ -243,9 +240,6 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
       linkedinClientSecret: (env('LINKEDIN_CLIENT_SECRET') || '').trim(),
       linkedinApiVersion: (env('LINKEDIN_API_VERSION') || '202610').trim(),
       linkedinOrgEnabled: parseBool(env('LINKEDIN_ORG_ENABLED'), false),
-      redditClientId: (env('REDDIT_CLIENT_ID') || '').trim(),
-      redditClientSecret: (env('REDDIT_CLIENT_SECRET') || '').trim(),
-      redditUserAgent: (env('REDDIT_USER_AGENT') || 'web:tmc-social:v1.0 (by /u/unconfigured)').trim(),
       tiktokClientKey: (env('TIKTOK_CLIENT_KEY') || '').trim(),
       tiktokClientSecret: (env('TIKTOK_CLIENT_SECRET') || '').trim(),
       tiktokAudited: parseBool(env('TIKTOK_AUDITED'), false),

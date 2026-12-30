@@ -11,7 +11,6 @@ export const PLATFORM_META: Record<
   instagram: { name: 'Instagram', short: 'IG', color: '#C13584', bg: '#FCECF5' },
   threads: { name: 'Threads', short: 'TH', color: '#111111', bg: '#F1F2F4' },
   linkedin: { name: 'LinkedIn', short: 'LI', color: '#0A66C2', bg: '#E8F1FA' },
-  reddit: { name: 'Reddit', short: 'RD', color: '#FF4500', bg: '#FFEEE8' },
   tiktok: { name: 'TikTok', short: 'TT', color: '#000000', bg: '#EAF9F7' },
   pinterest: { name: 'Pinterest', short: 'PN', color: '#E60023', bg: '#FDECEF' },
 };
@@ -124,17 +123,6 @@ export function PlatformIcon({ platform, size = 'sm' }: { platform: PlatformId; 
           />
         </svg>
       );
-    case 'reddit':
-      return (
-        <svg width={px} height={px} viewBox="0 0 24 24" className="platform-svg" aria-hidden="true">
-          <circle cx="12" cy="12" r="11.5" fill="#FF4500" />
-          <circle cx="12" cy="13.2" r="5" fill="#FFFFFF" />
-          <circle cx="10.2" cy="12.9" r="0.9" fill="#FF4500" />
-          <circle cx="13.8" cy="12.9" r="0.9" fill="#FF4500" />
-          <path d="M12 8.2l1.1-3.1 2.7.6" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="16.3" cy="5.8" r="1.1" fill="#FFFFFF" />
-        </svg>
-      );
   }
 }
 
@@ -172,7 +160,6 @@ export function TierPill({ tier, label }: { tier: SupportTier; label?: string })
     ready_free: { cls: 'pill-green', fallback: 'Free · Ready' },
     dev_mode_free: { cls: 'pill-blue', fallback: 'Free · Dev Mode' },
     approval_required: { cls: 'pill-amber', fallback: 'Approval Needed' },
-    policy_closed: { cls: 'pill-red', fallback: 'API Closed' },
   };
   const info = map[tier] ?? { cls: 'pill-slate', fallback: tier };
   return <span className={`pill ${info.cls}`}>{label || info.fallback}</span>;

@@ -279,21 +279,17 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     // 6. Platforms matrix & config status (only auto-publishable platforms exposed; secrets never returned!)
     if (pathname === '/api/platforms' && method === 'GET') {
       requireAuth(ctx);
-      const platforms = ALL_PLATFORM_IDS
-        .map((id) => {
-          const a = PLATFORM_ADAPTERS[id];
-          const configured = a.isConfigured(config);
-          return {
-            ...a.capabilities,
-            configured,
-            missingConfigKeys: a.missingConfigKeys(config),
-            pinterestEnv: id === 'pinterest' ? config.platforms.pinterestEnv : undefined,
-            tiktokAudited: id === 'tiktok' ? config.platforms.tiktokAudited : undefined,
-            linkedinOrgEnabled: id === 'linkedin' ? config.platforms.linkedinOrgEnabled : undefined,
-          };
-        })
-        // Hide policy-closed platforms (Reddit post-Oct-2026) unless the operator explicitly supplied approved legacy keys.
-        .filter((p) => p.supportTier !== 'policy_closed' || p.configured);
+      const platforms = ALL_PLATFORM_IDS.map((id) => {
+        const a = PLATFORM_ADAPTERS[id];
+        return {
+          ...a.capabilities,
+          configured: a.isConfigured(config),
+          missingConfigKeys: a.missingConfigKeys(config),
+          pinterestEnv: id === 'pinterest' ? config.platforms.pinterestEnv : undefined,
+          tiktokAudited: id === 'tiktok' ? config.platforms.tiktokAudited : undefined,
+          linkedinOrgEnabled: id === 'linkedin' ? config.platforms.linkedinOrgEnabled : undefined,
+        };
+      });
       sendJson(res, 200, { platforms, publicBaseUrl: config.publicBaseUrl });
       return;
     }

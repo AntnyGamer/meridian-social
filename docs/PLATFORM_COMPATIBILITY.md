@@ -1,6 +1,6 @@
 # Platform Compatibility, Pricing & Limitations Matrix (December 2026)
 
-> **Honesty notice:** All 8 active free platform adapters (plus dormant legacy Reddit) are implemented against official documented endpoints and verified with **mocked automated tests**. None are marked `live_verified` until live credentials and test posts are executed against real accounts. Paid X / Twitter was removed.
+> **Honesty notice:** All 8 active free platform adapters are implemented against official documented endpoints and verified with **mocked automated tests**. None are marked `live_verified` until live credentials and test posts are executed against real accounts. Paid X / Twitter and Reddit were removed.
 
 | Platform | Status / Tier | API Cost | App Review / Approval | Supported Post Types | Token Lifespan & Refresh | Key Limits & Caveats | Free Analytics |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -14,6 +14,6 @@
 | **X / Twitter** | **Removed (Paid Only)** | **$0.015/post** (text/media)<br>**$0.200/post WITH URL** | No free tier for general devs; prepaid credits required | Intentionally removed from TMC Social to keep operating costs strictly **$0/mo**. | — | Post directly in X if needed. | Removed |
 | **TikTok** | **Free · Audit Required for Public** | **$0** | Unaudited apps forced to **`SELF_ONLY` (private)** & max 5 users/24h; formal UX audit for public | Video (`FILE_UPLOAD` chunked), photo carousel (`PULL_FROM_URL`), disclosures | 24h access token; ~365d refresh token auto-refreshed | UI enforces TikTok audit rules: no pre-selected privacy, explicit disclosure checkbox, creator info query | Yes (`video.list` views, likes, comments, shares) |
 | **Pinterest** | **Free · Standard Review** | **$0** | Trial = **sandbox only** (visible only to you); video demo review for Standard public pins | Image Pin, title (≤100), description (≤500), destination link, board select *(video registration not yet implemented in this build)* | Trial: 24h; Standard: auto-refreshing OAuth tokens | Set `PINTEREST_ENV=production` only after Standard approval | Yes (impressions, saves, outbound clicks, pin clicks) |
-| **Reddit** | **Excluded (API Closed)** | Enterprise contract (new public API closed) | **Stopped accepting new public Data API requests Oct 31, 2026** (Responsible Builder Policy) | Official OAuth2 adapter stays dormant and hidden from the UI unless grandfathered/enterprise keys are supplied in `.env`. **No manual handoff or scraping.** | Permanent refresh token (grandfathered apps only) | Excluded from TMC automatic scheduling unless approved legacy/enterprise keys are added. | Legacy OAuth only |
+| **Reddit** | **Removed (API Closed)** | Enterprise contract (public API closed) | **Stopped accepting new public Data API requests Oct 31, 2026** | Removed from TMC Social. | — | No legacy/enterprise API credentials available. | Removed |
 
 > **Facebook Groups note:** Your existing website links to a Facebook **Group** (`facebook.com/groups/985514493914453`). Meta deprecated the Facebook Groups Publishing API (`v19.0`), so only Facebook **Pages** can be published automatically via official API.

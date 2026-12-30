@@ -187,31 +187,6 @@ test('LinkedIn sends LinkedIn-Version header for personal & organization URNs', 
   assert.deepEqual(authors, ['urn:li:person:12345', 'urn:li:organization:12345']);
 });
 
-test('Reddit adapter submits flair/text posts via official OAuth2 when legacy keys exist', async () => {
-  const cfg = loadConfig({ NODE_ENV: 'test' });
-  let submittedForm = '';
-  const orig = globalThis.fetch;
-  globalThis.fetch = async (_url, init) => {
-    submittedForm = String(init?.body || '');
-    return new Response(
-      JSON.stringify({ json: { errors: [], data: { name: 't3_abc', url: 'https://www.reddit.com/r/ethics/comments/abc/' } } }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
-  };
-  try {
-    const res = await PLATFORM_ADAPTERS.reddit.publish(
-      cfg,
-      baseAccount('reddit'),
-      baseInput({ title: 'Ethics Question', caption: 'Body text', options: { subreddit: 'ethics', flairId: 'f1', flairText: 'Discussion', postType: 'self' } })
-    );
-    assert.equal(res.remotePostId, 't3_abc');
-    assert.ok(submittedForm.includes('sr=ethics'));
-    assert.ok(submittedForm.includes('flair_id=f1'));
-  } finally {
-    globalThis.fetch = orig;
-  }
-});
-
 test('TikTok enforces unaudited SELF_ONLY and mandatory explicit disclosure', () => {
   const cfg = loadConfig({ NODE_ENV: 'test', TIKTOK_AUDITED: 'false' });
   const { asset } = makeTmpImage();
