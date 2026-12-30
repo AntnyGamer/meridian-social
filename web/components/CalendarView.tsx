@@ -209,10 +209,6 @@ export function CalendarView({
         </div>
       </div>
 
-      <div className="faint mb-3" style={{ fontSize: 11.5 }}>
-        Tip: Drag any post card to another day or hour to reschedule. Click an empty slot to compose.
-      </div>
-
       {mode === 'month' && (
         <div className="cal-month-grid">
           {DOW.map((d) => (

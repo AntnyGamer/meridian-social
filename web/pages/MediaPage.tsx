@@ -36,7 +36,7 @@ export function MediaPage({
       const dupes = res.items.filter((i) => i.duplicate).length;
       const fresh = res.items.length - dupes;
       onToast(
-        `Uploaded ${fresh} new file(s).${dupes ? ` Reused ${dupes} duplicate(s) via SHA-256 detection.` : ''}`,
+        `Uploaded ${fresh} new file(s).${dupes ? ` Reused ${dupes} duplicate(s).` : ''}`,
         dupes && !fresh ? 'info' : 'success'
       );
       onChanged();
@@ -89,10 +89,10 @@ export function MediaPage({
         />
         <Upload size={22} style={{ color: 'var(--accent)' }} />
         <div style={{ fontWeight: 700, marginTop: 6 }}>
-          {uploading ? 'Streaming upload & computing SHA-256 hash…' : 'Drop images, videos, or PDFs here (or click to browse)'}
+          {uploading ? 'Uploading…' : 'Drop images, videos, or PDFs here'}
         </div>
         <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
-          No artificial upload caps. Magic-byte verified (SVG &amp; executables blocked). Duplicates automatically detected.
+          JPG, PNG, GIF, WebP, MP4, MOV, WebM, or PDF. Duplicate files are reused automatically.
         </div>
       </label>
 
@@ -199,11 +199,11 @@ export function MediaPage({
             </div>
             <div className="modal-body">
               <div className="field">
-                <label>Alt Text (sent to Bluesky, Instagram, Threads, LinkedIn, Pinterest)</label>
+                <label>Alt Text</label>
                 <textarea className="textarea" value={altText} onChange={(e) => setAltText(e.target.value)} />
               </div>
               <div className="field">
-                <label>Tags (comma separated)</label>
+                <label>Tags</label>
                 <input className="input" value={tagsRaw} onChange={(e) => setTagsRaw(e.target.value)} placeholder="campaign, graphic, reel" />
               </div>
             </div>

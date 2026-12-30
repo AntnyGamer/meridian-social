@@ -129,10 +129,6 @@ export function AuthPage({
         <button className="btn btn-primary" type="submit" disabled={busy} style={{ width: '100%', padding: '10px 14px', marginTop: 6 }}>
           {busy ? 'Please wait…' : initialized ? 'Sign In' : 'Complete Setup'}
         </button>
-
-        <div className="faint mt-3" style={{ fontSize: 11.5, textAlign: 'center' }}>
-          Self-hosted · Automated publishing · Encrypted tokens
-        </div>
       </form>
     </div>
   );

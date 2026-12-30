@@ -95,9 +95,6 @@ export function AnalyticsPage({
             <option value={90}>Last 90 days</option>
             <option value={365}>Last 12 months</option>
           </select>
-          <span className="faint" style={{ fontSize: 12 }}>
-            Metrics are pulled strictly from free official APIs.
-          </span>
         </div>
         <div className="row">
           <a className="btn btn-sm" href={`/api/exports/analytics.csv?workspaceId=${encodeURIComponent(workspace.id)}`}>
@@ -183,7 +180,7 @@ export function AnalyticsPage({
             <p className="card-sub">{data?.bestTimes.note}</p>
           </div>
           <span className={`pill ${data?.bestTimes.dataBacked ? 'pill-green' : 'pill-amber'}`}>
-            {data?.bestTimes.dataBacked ? 'Data-Backed' : 'Baseline Heuristic'}
+            {data?.bestTimes.dataBacked ? 'Based on your posts' : 'Estimate'}
           </span>
         </div>
 

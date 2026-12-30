@@ -414,20 +414,20 @@ export function ComposerModal({
               {activeTab === 'base' ? (
                 <>
                   <div className="field">
-                    <label>Title (used by YouTube, Pinterest &amp; calendar label)</label>
+                    <label>Title</label>
                     <input
                       className="input"
-                      placeholder="Short descriptive title…"
+                      placeholder="Short title…"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                     />
                   </div>
                   <div className="field">
-                    <label>Caption / Body</label>
+                    <label>Caption</label>
                     <textarea
                       className="textarea"
                       style={{ minHeight: 140 }}
-                      placeholder="Write your post copy once, then customize per platform tab if needed…"
+                      placeholder="Write your post…"
                       value={baseContent}
                       onChange={(e) => setBaseContent(e.target.value)}
                     />
@@ -448,7 +448,7 @@ export function ComposerModal({
                   </div>
                   <div className="two-col" style={{ gap: 12 }}>
                     <div className="field">
-                      <label>Hashtags (space or comma separated)</label>
+                      <label>Hashtags</label>
                       <input
                         className="input"
                         placeholder="#Ethics #CivicAction"
@@ -457,7 +457,7 @@ export function ComposerModal({
                       />
                     </div>
                     <div className="field">
-                      <label>Link URL (optional)</label>
+                      <label>Link</label>
                       <input
                         className="input"
                         placeholder="https://themoralcoalition.org/..."
@@ -511,7 +511,7 @@ export function ComposerModal({
 
                   {activePlatInfo.supportsTitle && (
                     <div className="field">
-                      <label>{activePlatInfo.name} Title Override (leave blank to use base title)</label>
+                      <label>{activePlatInfo.name} Title</label>
                       <input
                         className="input"
                         value={activePlatState.titleOverride}
@@ -522,7 +522,7 @@ export function ComposerModal({
                   )}
 
                   <div className="field">
-                    <label>{activePlatInfo.name} Caption Override (leave blank to inherit base copy)</label>
+                    <label>{activePlatInfo.name} Caption</label>
                     <textarea
                       className="textarea"
                       value={activePlatState.captionOverride}
@@ -658,9 +658,9 @@ export function ComposerModal({
                   {activeTab === 'tiktok' && (
                     <div className="card" style={{ background: 'var(--surface-subtle)', padding: 14 }}>
                       <div className="field-hint mb-3">
-                        TikTok Audit Compliance: You must explicitly select a privacy level (no default is pre-selected).
-                        {tiktokCreator?.creatorUsername && ` Creator: @${tiktokCreator.creatorUsername}.`}
-                        {!activePlatInfo.tiktokAudited && ' App is currently unaudited — only SELF_ONLY (private) works until approved.'}
+                        Choose who can view this post.
+                        {tiktokCreator?.creatorUsername && ` @${tiktokCreator.creatorUsername}`}
+                        {!activePlatInfo.tiktokAudited && ' · Private only until TikTok approves your app.'}
                       </div>
                       <div className="field">
                         <label>Privacy Level (required)</label>
@@ -781,7 +781,7 @@ export function ComposerModal({
               <div className="card mt-3" style={{ background: 'var(--surface-subtle)', padding: 14 }}>
                 <div className="row-between mb-3">
                   <div className="row" style={{ fontWeight: 700, fontSize: 13 }}>
-                    <Calendar size={14} /> Schedule (DST-Safe)
+                    <Calendar size={14} /> Schedule
                   </div>
                   {!editingPost && (
                     <label className="row" style={{ fontSize: 12.5, cursor: 'pointer' }}>
@@ -801,7 +801,7 @@ export function ComposerModal({
                     />
                   </div>
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label>Timezone (IANA)</label>
+                    <label>Timezone</label>
                     <select className="select" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
                       {COMMON_TIMEZONES.map((tz) => (
                         <option key={tz} value={tz}>{tz}</option>
@@ -849,7 +849,7 @@ export function ComposerModal({
                       </div>
                     )}
                     <div className="field" style={{ marginBottom: 0 }}>
-                      <label>End Date (optional — leave blank to repeat continuously)</label>
+                      <label>End Date</label>
                       <input type="date" className="input" value={recEndsOn} onChange={(e) => setRecEndsOn(e.target.value)} />
                     </div>
                   </div>

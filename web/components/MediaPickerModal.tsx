@@ -42,7 +42,7 @@ export function MediaPickerModal({
       const dupCount = res.items.filter((i) => i.duplicate).length;
       if (fresh.length) onUploaded(fresh);
       setPicked((prev) => Array.from(new Set([...prev, ...res.items.map((i) => i.asset.id)])));
-      if (dupCount > 0) setMsg(`${dupCount} duplicate file(s) matched existing SHA-256 hash and were reused.`);
+      if (dupCount > 0) setMsg(`${dupCount} duplicate file(s) reused.`);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -73,7 +73,7 @@ export function MediaPickerModal({
               {uploading ? 'Uploading…' : 'Click to upload images, videos, or PDFs'}
             </div>
             <div className="faint" style={{ fontSize: 11.5 }}>
-              SHA-256 duplicate detection automatically reuses identical files.
+              Duplicate files are reused automatically.
             </div>
           </label>
           {msg && <div className="alert alert-blue">{msg}</div>}

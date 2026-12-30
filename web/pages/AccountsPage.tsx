@@ -8,7 +8,7 @@ const TMC_HANDLE_HINTS: Partial<Record<PlatformId, string>> = {
   youtube: '@TheMoralCoalition',
   instagram: '@the.moral.coalition',
   tiktok: '@the.moral.coalition',
-  facebook: 'Facebook Page (Groups API deprecated by Meta)',
+  facebook: 'Facebook Page',
 };
 
 export function AccountsPage({
@@ -154,10 +154,8 @@ export function AccountsPage({
 
       <div className="row-between mb-3">
         <div>
-          <h3 className="card-title">Automated Publishing Channels</h3>
-          <p className="card-sub">
-            Only platforms with official automated publishing APIs are shown. All tokens are AES-256-GCM encrypted.
-          </p>
+          <h3 className="card-title">Channels</h3>
+          <p className="card-sub">Connect your accounts to schedule and publish directly.</p>
         </div>
       </div>
 

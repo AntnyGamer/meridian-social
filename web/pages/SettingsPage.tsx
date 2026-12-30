@@ -102,14 +102,14 @@ export function SettingsPage({
           <form className="card" onSubmit={(e) => void saveGeneral(e)}>
             <h3 className="card-title mb-3">Scheduling Defaults</h3>
             <div className="field">
-              <label>Timezone (DST-aware)</label>
+              <label>Timezone</label>
               <select className="select" value={wsTz} onChange={(e) => setWsTz(e.target.value)}>
                 {COMMON_TIMEZONES.map((tz) => (
                   <option key={tz} value={tz}>{tz}</option>
                 ))}
               </select>
               <span className="field-hint">
-                All scheduled posts and analytics windows follow this IANA timezone automatically across DST changes.
+                Scheduled posts and insights follow this timezone.
               </span>
             </div>
             <button className="btn btn-primary btn-sm" type="submit">Save Settings</button>
@@ -140,8 +140,8 @@ export function SettingsPage({
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Exports &amp; Hot SQLite Snapshots</h3>
-              <p className="card-sub">OAuth tokens are excluded from JSON exports. Back up your .env ENCRYPTION_KEY separately.</p>
+              <h3 className="card-title">Exports &amp; Backups</h3>
+              <p className="card-sub">Tokens are excluded from JSON exports.</p>
             </div>
             <button className="btn btn-primary btn-sm" onClick={() => void takeSnapshot()}>Create Snapshot</button>
           </div>
@@ -183,7 +183,7 @@ export function SettingsPage({
 
       {tab === 'health' && (
         <div className="card">
-          <h3 className="card-title mb-3">Server Health &amp; Resource Footprint</h3>
+          <h3 className="card-title mb-3">Server Health</h3>
           {health ? (
             <div className="table-wrap">
               <table className="table">
