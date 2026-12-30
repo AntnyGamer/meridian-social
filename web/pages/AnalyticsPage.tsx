@@ -33,7 +33,7 @@ function EngagementChart({ series }: { series: AnalyticsSummary['timeSeries'] })
         const y = h - pad - bh;
         return (
           <g key={pt.date}>
-            <rect x={x} y={y} width={barW} height={Math.max(2, bh)} rx={3} fill="#2334D0" opacity={0.85}>
+            <rect x={x} y={y} width={barW} height={Math.max(2, bh)} rx={4} fill="#5e4d8b" opacity={0.88}>
               <title>{`${pt.date}: ${pt.engagement} engagement score, ${pt.views} views`}</title>
             </rect>
             {(series.length <= 12 || i % Math.ceil(series.length / 8) === 0) && (
@@ -214,7 +214,7 @@ export function AnalyticsPage({
                     <div
                       key={`${wd}-${h}`}
                       className="hm-cell"
-                      style={{ background: `rgba(35, 52, 208, ${alpha.toFixed(2)})` }}
+                      style={{ background: `rgba(94, 77, 139, ${alpha.toFixed(2)})` }}
                       title={`${day} ${h}:00 (${data?.bestTimes.timezone}) — Score ${score}%${cell?.sampleCount ? ` (${cell.sampleCount} posts)` : ''}`}
                     />
                   );

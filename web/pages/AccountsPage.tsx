@@ -1,8 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { RefreshCw, Unlink, Link2, Lock, AlertTriangle } from 'lucide-react';
+import { RefreshCw, Unlink, Link2 } from 'lucide-react';
 import { api } from '../api';
 import type { PlatformId, PlatformInfo, SocialAccount, Workspace } from '../types';
 import { PlatformBadge, StatusPill, TierPill } from '../components/PlatformBadge';
+
+const TMC_HANDLE_HINTS: Partial<Record<PlatformId, string>> = {
+  youtube: '@TheMoralCoalition',
+  instagram: '@the.moral.coalition',
+  tiktok: '@the.moral.coalition',
+  x: '@MoralCoalition',
+  facebook: 'Facebook Page (Groups API deprecated by Meta)',
+};
 
 export function AccountsPage({
   workspace,
@@ -33,7 +41,7 @@ export function AccountsPage({
         appPassword: bskyPassword,
         pdsUrl: bskyPds,
       });
-      onToast(`Connected Bluesky account @${res.account.handle}.`, 'success');
+      onToast(`Connected @${res.account.handle}.`, 'success');
       setShowBskyForm(false);
       setBskyHandle('');
       setBskyPassword('');
@@ -55,7 +63,7 @@ export function AccountsPage({
       });
       window.location.href = res.authorizationUrl;
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not start OAuth flow.', 'error');
+      onToast(err instanceof Error ? err.message : 'Could not start connection.', 'error');
       setBusy(null);
     }
   };
@@ -64,7 +72,7 @@ export function AccountsPage({
     setBusy(id);
     try {
       await api.post(`/api/accounts/${id}/refresh`);
-      onToast('Token refreshed and re-encrypted.', 'success');
+      onToast('Token refreshed.', 'success');
       onChanged();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Refresh failed.', 'error');
@@ -74,7 +82,7 @@ export function AccountsPage({
   };
 
   const disconnect = async (acc: SocialAccount) => {
-    if (!window.confirm(`Disconnect ${acc.displayName} from ${workspace.name}?`)) return;
+    if (!window.confirm(`Disconnect ${acc.displayName}?`)) return;
     try {
       await api.del(`/api/accounts/${acc.id}`);
       onToast(`Disconnected ${acc.displayName}.`, 'success');
@@ -86,33 +94,19 @@ export function AccountsPage({
 
   return (
     <div>
-      <div className="alert alert-blue">
-        <Lock size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-        <div>
-          All OAuth tokens, refresh tokens, and Bluesky App Passwords are encrypted at rest with{' '}
-          <strong>AES-256-GCM</strong> (AAD-bound to each account ID) and never exposed to the browser or logs.
-        </div>
-      </div>
-
-      {/* Connected Accounts */}
-      <div className="card mb-3">
-        <div className="card-header">
-          <div>
-            <h3 className="card-title">Connected Accounts — {workspace.name}</h3>
-            <p className="card-sub">No artificial limits on connected accounts.</p>
+      {accounts.length > 0 && (
+        <div className="card mb-3">
+          <div className="card-header">
+            <h3 className="card-title">Connected Channels</h3>
+            <span className="faint">{accounts.length} active</span>
           </div>
-        </div>
-        {accounts.length === 0 ? (
-          <div className="empty-state">No accounts connected in {workspace.name} yet. Connect one below.</div>
-        ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Platform</th>
+                  <th>Channel</th>
                   <th>Account</th>
-                  <th>Type</th>
-                  <th>Token Health</th>
+                  <th>Token</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -125,33 +119,28 @@ export function AccountsPage({
                       <td><PlatformBadge platform={acc.platform} size="sm" showName /></td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{acc.displayName}</div>
-                        <div className="faint" style={{ fontSize: 11.5 }}>{acc.handle}</div>
+                        <div className="faint" style={{ fontSize: 12 }}>{acc.handle}</div>
                         {acc.lastError && (
-                          <div style={{ color: 'var(--red)', fontSize: 11, marginTop: 2 }}>{acc.lastError}</div>
+                          <div style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 2 }}>{acc.lastError}</div>
                         )}
                       </td>
-                      <td style={{ textTransform: 'capitalize' }} className="muted">{acc.accountType}</td>
                       <td className="muted" style={{ fontSize: 12 }}>
                         {acc.tokenExpiresAt === null
-                          ? 'Non-expiring token'
+                          ? 'Non-expiring'
                           : acc.tokenDaysLeft !== null && acc.tokenDaysLeft >= 0
-                            ? `${acc.tokenDaysLeft}d remaining${acc.hasRefreshToken ? ' (auto-refresh)' : ''}`
+                            ? `${acc.tokenDaysLeft}d left${acc.hasRefreshToken ? ' · auto' : ''}`
                             : 'Expired'}
                       </td>
                       <td><StatusPill status={acc.status} /></td>
                       <td style={{ textAlign: 'right' }}>
                         <div className="row" style={{ justifyContent: 'flex-end' }}>
                           {plat?.supportsTokenRefresh && (
-                            <button
-                              className="btn btn-sm"
-                              disabled={busy === acc.id}
-                              onClick={() => void refreshAccount(acc.id)}
-                            >
+                            <button className="btn btn-sm" disabled={busy === acc.id} onClick={() => void refreshAccount(acc.id)}>
                               <RefreshCw size={12} /> Refresh
                             </button>
                           )}
                           <button className="btn btn-sm btn-danger" onClick={() => void disconnect(acc)}>
-                            <Unlink size={12} /> Disconnect
+                            <Unlink size={12} /> Remove
                           </button>
                         </div>
                       </td>
@@ -161,88 +150,92 @@ export function AccountsPage({
               </tbody>
             </table>
           </div>
-        )}
+        </div>
+      )}
+
+      <div className="row-between mb-3">
+        <div>
+          <h3 className="card-title">Automated Publishing Channels</h3>
+          <p className="card-sub">
+            Only platforms with official automated publishing APIs are shown. All tokens are AES-256-GCM encrypted.
+          </p>
+        </div>
       </div>
 
-      {/* Platform Directory */}
-      <h3 className="card-title mb-3">Connect &amp; Platform Compatibility</h3>
       <div className="grid-auto">
-        {platforms.map((p) => (
-          <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="row-between">
-              <PlatformBadge platform={p.id} size="md" showName />
-              <TierPill tier={p.supportTier} label={p.tierLabel} />
-            </div>
-
-            <div className="muted" style={{ fontSize: 12 }}>
-              <div><strong>Cost:</strong> {p.apiCostNote}</div>
-              <div className="mt-2"><strong>Approval:</strong> {p.approvalNote}</div>
-              <div className="mt-2"><strong>Tokens:</strong> {p.tokenLifespanNote}</div>
-              <div className="mt-2"><strong>Rate limits:</strong> {p.rateLimitNote}</div>
-            </div>
-
-            {!p.configured && p.missingConfigKeys.length > 0 && (
-              <div className="alert alert-amber" style={{ marginBottom: 0, padding: '8px 10px', fontSize: 11.5 }}>
-                <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>Set env key(s): <code className="mono">{p.missingConfigKeys.join(', ')}</code></span>
+        {platforms.map((p) => {
+          const hint = TMC_HANDLE_HINTS[p.id];
+          return (
+            <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="row-between">
+                <PlatformBadge platform={p.id} size="md" showName />
+                <TierPill tier={p.supportTier} label={p.tierLabel.split(' · ')[0]} />
               </div>
-            )}
 
-            <div className="row" style={{ marginTop: 'auto', paddingTop: 4 }}>
-              <span className="pill pill-slate" style={{ fontSize: 10.5 }}>
-                {p.verificationStatus === 'live_verified' ? 'Live Verified' : 'Mock Tested (needs live creds)'}
-              </span>
-            </div>
+              {hint && <div className="muted" style={{ fontSize: 12.5 }}>{hint}</div>}
 
-            <div className="row">
-              {p.id === 'bluesky' ? (
-                <button className="btn btn-primary btn-sm" onClick={() => setShowBskyForm(true)}>
-                  <Link2 size={13} /> Connect w/ App Password
-                </button>
-              ) : p.id === 'linkedin' ? (
-                <>
+              <div className="row">
+                {p.id === 'bluesky' ? (
+                  <button className="btn btn-primary btn-sm" onClick={() => setShowBskyForm(true)}>
+                    <Link2 size={13} /> Connect
+                  </button>
+                ) : p.id === 'linkedin' ? (
+                  <>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      disabled={!p.configured || busy !== null}
+                      onClick={() => void startOAuth('linkedin', 'personal')}
+                    >
+                      <Link2 size={13} /> Personal
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      disabled={!p.configured || !p.linkedinOrgEnabled || busy !== null}
+                      onClick={() => void startOAuth('linkedin', 'organization')}
+                    >
+                      Org Page
+                    </button>
+                  </>
+                ) : (
                   <button
                     className="btn btn-primary btn-sm"
                     disabled={!p.configured || busy !== null}
-                    onClick={() => void startOAuth('linkedin', 'personal')}
+                    onClick={() => void startOAuth(p.id)}
                   >
-                    <Link2 size={13} /> Personal Profile
+                    <Link2 size={13} /> Connect
                   </button>
-                  <button
-                    className="btn btn-sm"
-                    disabled={!p.configured || !p.linkedinOrgEnabled || busy !== null}
-                    title={p.linkedinOrgEnabled ? 'Connect LinkedIn Company Page' : 'Requires Community Management API approval (LINKEDIN_ORG_ENABLED=true)'}
-                    onClick={() => void startOAuth('linkedin', 'organization')}
-                  >
-                    Org Page
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="btn btn-primary btn-sm"
-                  disabled={!p.configured || busy !== null}
-                  onClick={() => void startOAuth(p.id)}
-                >
-                  <Link2 size={13} /> {p.id === 'reddit' ? 'Connect (Legacy Key)' : 'Connect via OAuth'}
-                </button>
-              )}
+                )}
+                {!p.configured && (
+                  <span className="faint" style={{ fontSize: 11.5 }}>Needs API keys</span>
+                )}
+              </div>
+
+              <details className="details-clean">
+                <summary>Setup details</summary>
+                <div className="muted" style={{ fontSize: 12, marginTop: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div><strong>Cost:</strong> {p.apiCostNote}</div>
+                  <div><strong>Access:</strong> {p.approvalNote}</div>
+                  <div><strong>Tokens:</strong> {p.tokenLifespanNote}</div>
+                  {!p.configured && p.missingConfigKeys.length > 0 && (
+                    <div><strong>Env keys:</strong> <code className="mono">{p.missingConfigKeys.join(', ')}</code></div>
+                  )}
+                </div>
+              </details>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Bluesky App Password Modal */}
       {showBskyForm && (
         <div className="modal-backdrop" onClick={() => setShowBskyForm(false)}>
           <form className="modal modal-sm" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void connectBluesky(e)}>
             <div className="modal-head">
-              <h3 className="card-title">Connect Bluesky Account</h3>
+              <h3 className="card-title">Connect Bluesky</h3>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowBskyForm(false)}>Close</button>
             </div>
             <div className="modal-body">
               <p className="muted" style={{ fontSize: 12.5, marginTop: 0 }}>
-                Generate a dedicated App Password in Bluesky (<strong>Settings &rarr; Privacy and Security &rarr; App Passwords</strong>).
-                Never use your main login password.
+                Create an App Password in Bluesky (<strong>Settings &rarr; Privacy and Security &rarr; App Passwords</strong>).
               </p>
               <div className="field">
                 <label>Handle or Email</label>
@@ -266,14 +259,14 @@ export function AccountsPage({
                 />
               </div>
               <div className="field">
-                <label>PDS Server URL</label>
+                <label>PDS Server</label>
                 <input className="input" value={bskyPds} onChange={(e) => setBskyPds(e.target.value)} />
               </div>
             </div>
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setShowBskyForm(false)}>Cancel</button>
               <button type="submit" className="btn btn-primary" disabled={busy === 'bluesky'}>
-                {busy === 'bluesky' ? 'Verifying…' : 'Connect Account'}
+                {busy === 'bluesky' ? 'Connecting…' : 'Connect'}
               </button>
             </div>
           </form>

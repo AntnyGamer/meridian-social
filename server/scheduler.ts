@@ -106,12 +106,10 @@ export function recomputeParentPostStatus(db: Db, postId: string): void {
     nextStatus = 'publishing';
   } else if (statuses.some((s) => s === 'scheduled')) {
     nextStatus = 'scheduled';
-  } else if (statuses.some((s) => s === 'published') && statuses.some((s) => ['failed', 'blocked_budget', 'manual_required'].includes(s))) {
+  } else if (statuses.some((s) => s === 'published') && statuses.some((s) => ['failed', 'blocked_budget'].includes(s))) {
     nextStatus = 'partial';
   } else if (statuses.some((s) => s === 'failed' || s === 'blocked_budget')) {
     nextStatus = 'failed';
-  } else if (statuses.every((s) => s === 'manual_required' || s === 'cancelled')) {
-    nextStatus = 'scheduled';
   }
   db.run('UPDATE posts SET status = ?, updated_at = ? WHERE id = ?', nextStatus, new Date().toISOString(), postId);
 }
@@ -334,11 +332,10 @@ export class Scheduler {
 
           for (const tgt of payload.targets || []) {
             const targetId = generateId('tgt');
-            const status = tgt.platform === 'reddit' && !this.config.platforms.redditClientId ? 'manual_required' : 'scheduled';
             this.db.run(
               `INSERT INTO post_targets
                (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?)`,
               targetId,
               postId,
               rule.workspace_id,
@@ -352,7 +349,6 @@ export class Scheduler {
               tgt.mediaIdsOverride ? JSON.stringify(tgt.mediaIdsOverride) : null,
               JSON.stringify(tgt.platformOptions || {}),
               `rec:${rule.id}:${occ.occurrenceKey}:${tgt.platform}:${tgt.accountId || 'none'}`,
-              status,
               occ.utcIso,
               this.config.maxRetryAttempts,
               ts,
@@ -488,7 +484,7 @@ export class Scheduler {
     const adapter = getAdapter(target.platform);
 
     const finishAttempt = (params: {
-      outcome: 'success' | 'retryable_error' | 'fatal_error' | 'rate_limited' | 'auth_expired' | 'budget_blocked' | 'manual_required';
+      outcome: 'success' | 'retryable_error' | 'fatal_error' | 'rate_limited' | 'auth_expired' | 'budget_blocked';
       httpStatus?: number | null;
       errorCode?: string | null;
       errorMessage?: string | null;
@@ -532,38 +528,11 @@ export class Scheduler {
       return;
     }
 
-    // Reddit closed-API graceful handoff
-    if (target.platform === 'reddit' && !target.account_id) {
-      this.db.run(
-        `UPDATE post_targets SET status='manual_required', lease_owner=NULL, lease_expires_at_utc=NULL,
-         last_error_code='reddit_api_closed', last_error_message='Reddit closed new public Data API requests on Oct 31, 2026.',
-         last_error_action='Use the Assisted Manual Handoff button to copy title/body and open reddit.com/submit.', updated_at=? WHERE id=?`,
-        new Date().toISOString(),
-        target.id
-      );
-      finishAttempt({
-        outcome: 'manual_required',
-        errorCode: 'reddit_api_closed',
-        errorMessage: 'No legacy Reddit API account connected; flagged for manual handoff.',
-        actionableHint: 'Click "Open Reddit Submit" in Posts/Activity.',
-      });
-      await emitNotification(this.db, this.config, {
-        workspaceId: target.workspace_id,
-        severity: 'warning',
-        category: 'manual_reminder',
-        title: `Manual Reddit post ready: ${(target.title_override || post.title || 'Scheduled post').slice(0, 80)}`,
-        message: 'Reddit closed new public Data API requests (Oct 31, 2026). Open Meridian Social to copy text/media and publish manually in one click.',
-        actionUrl: '#/posts',
-      });
-      recomputeParentPostStatus(this.db, target.post_id);
-      return;
-    }
-
     if (!target.account_id) {
       this.db.run(
         `UPDATE post_targets SET status='failed', attempts=?, lease_owner=NULL, lease_expires_at_utc=NULL,
          last_error_code='no_account', last_error_message='No connected account assigned to this target.',
-         last_error_action='Connect an account in Accounts and assign it to this post.', updated_at=? WHERE id=?`,
+         last_error_action='Connect an account in Channels and assign it to this post.', updated_at=? WHERE id=?`,
         attemptNumber,
         new Date().toISOString(),
         target.id

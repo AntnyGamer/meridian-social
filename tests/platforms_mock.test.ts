@@ -6,7 +6,6 @@ import path from 'node:path';
 import { loadConfig } from '../server/config.js';
 import { PLATFORM_ADAPTERS } from '../server/platforms/registry.js';
 import { buildBlueskyFacets } from '../server/platforms/bluesky.js';
-import { buildRedditManualHandoff } from '../server/platforms/reddit.js';
 import { estimateXPostCostMillicents } from '../server/platforms/x.js';
 import type { DecryptedAccount, PublishInput } from '../server/platforms/types.js';
 import type { MediaAssetRecord } from '../server/media.js';
@@ -205,7 +204,7 @@ test('X cost estimator flags URL surcharge and adapter surfaces 402 paid_require
   }
 });
 
-test('Reddit adapter submits flair/text posts & manual handoff builds safe URL', async () => {
+test('Reddit adapter submits flair/text posts via official OAuth2 when legacy keys exist', async () => {
   const cfg = loadConfig({ NODE_ENV: 'test' });
   let submittedForm = '';
   const orig = globalThis.fetch;
@@ -228,9 +227,6 @@ test('Reddit adapter submits flair/text posts & manual handoff builds safe URL',
   } finally {
     globalThis.fetch = orig;
   }
-
-  const handoff = buildRedditManualHandoff({ subreddit: 'r/ethics', title: 'Hello', caption: 'Text body', flairText: 'Discussion' });
-  assert.ok(handoff.submitUrl.startsWith('https://www.reddit.com/r/ethics/submit'));
 });
 
 test('TikTok enforces unaudited SELF_ONLY and mandatory explicit disclosure', () => {

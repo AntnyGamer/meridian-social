@@ -53,23 +53,23 @@ export function AuthPage({
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={(e) => void handleSubmit(e)}>
-        <div className="row" style={{ marginBottom: 18 }}>
+        <div className="row" style={{ marginBottom: 22 }}>
           <div className="brand-mark">M</div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.02em' }}>{appName}</div>
             <div className="faint" style={{ fontSize: 12 }}>
-              Self-hosted social scheduling &amp; analytics
+              The Moral Coalition
             </div>
           </div>
         </div>
 
-        <h2 style={{ fontSize: 17, margin: '0 0 6px' }}>
-          {initialized ? 'Sign in to your workspace' : 'Create administrator account'}
+        <h2 style={{ fontSize: 18, margin: '0 0 6px', letterSpacing: '-0.02em' }}>
+          {initialized ? 'Welcome back' : 'Set up TMC Social'}
         </h2>
-        <p className="muted" style={{ fontSize: 12.5, margin: '0 0 18px' }}>
+        <p className="muted" style={{ fontSize: 13, margin: '0 0 20px' }}>
           {initialized
-            ? 'Enter your credentials to access The Moral Coalition and Personal workspaces.'
-            : 'First-time setup creates your admin account plus default workspaces for The Moral Coalition and Personal.'}
+            ? 'Sign in to schedule and track content for The Moral Coalition.'
+            : 'Create your administrator login to start scheduling automatically.'}
         </p>
 
         {error && <div className="alert alert-red">{error}</div>}
@@ -133,7 +133,7 @@ export function AuthPage({
         </button>
 
         <div className="faint mt-3" style={{ fontSize: 11.5, textAlign: 'center' }}>
-          Zero subscriptions · Encrypted local tokens · SQLite WAL persistence
+          Self-hosted · Automated publishing · Encrypted tokens
         </div>
       </form>
     </div>

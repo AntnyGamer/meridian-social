@@ -1,8 +1,10 @@
-# Meridian Social
+# TMC Social (Meridian Social)
 
-A self-hosted, zero-subscription alternative to Metricool built for **The Moral Coalition** and personal accounts.
+A self-hosted, zero-subscription alternative to Metricool tailored for **The Moral Coalition** (`themoralcoalition.org`), matched to TMC's editorial visual identity (`#5e4d8b` / `#252333` / `#f8f7fa`).
 
-- **No artificial limits:** unlimited scheduled posts, published posts, connected accounts, workspaces, templates, recurring series, and media uploads.
+- **Automated publishing only:** shows only platforms that support official automated API publishing (manual handoff workflows and policy-closed Reddit are excluded from the UI unless grandfathered/enterprise keys are configured).
+- **Modern, simple single-organization UI:** opens straight into the drag-and-drop **Calendar**, with streamlined tabs for **Posts**, **Media**, **Insights**, **Channels**, and **Settings** (no multi-workspace clutter).
+- **No artificial limits:** unlimited scheduled posts, published posts, connected channels, templates, recurring series, and media uploads.
 - **Tiny resource footprint:** single Node.js 24 process + built-in `node:sqlite` (WAL mode, `synchronous = FULL`), **no PostgreSQL, no Redis, no Temporal, no native C++ addons** (runs identically on `linux/amd64` and Oracle Cloud `linux/arm64`).
 - **Security first:** AES-256-GCM token encryption (AAD-bound per account), `scrypt` password hashing, `HttpOnly` + `SameSite=Lax` sessions, CSRF Origin enforcement, magic-byte upload validation (SVG/HTML blocked), HMAC-SHA256 expiring signed media fetch URLs for pull-based APIs, SSRF protection, CSV formula neutralization, and secret redaction in logs/errors.
 - **Honest platform support:** clearly separates free/ready APIs, dev-mode APIs, approval-gated APIs, pay-per-use paid APIs (X/Twitter with `$0.00` default spend cap), and policy-closed APIs (Reddit post-Oct 31, 2026 with Assisted Manual Handoff).

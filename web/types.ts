@@ -258,11 +258,9 @@ export interface NotificationItem {
 }
 
 export type PageRoute =
-  | 'overview'
   | 'calendar'
   | 'posts'
   | 'media'
   | 'analytics'
   | 'accounts'
-  | 'activity'
   | 'settings';

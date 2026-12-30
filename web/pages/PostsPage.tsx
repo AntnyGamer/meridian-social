@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Copy, ExternalLink, Repeat, Trash2, Upload, FileText } from 'lucide-react';
+import { Plus, Copy, Repeat, Trash2, Upload, FileText } from 'lucide-react';
 import { api } from '../api';
 import type { PostRecord, PostTemplate, RecurrenceRule, Workspace } from '../types';
 import { formatUtcInTz } from '../utils/time';
@@ -31,11 +31,11 @@ export function PostsPage({
   const [query, setQuery] = useState('');
   const [showBulk, setShowBulk] = useState(false);
   const [csvText, setCsvText] = useState(
-    'title,content,link,hashtags,scheduledLocalIso,platforms,subreddit,flair\nSample Post,"Draft copy here",https://themoralcoalition.org,"#Ethics #Civic",2026-12-31T12:00,"bluesky;threads",,'
+    'title,content,link,hashtags,scheduledLocalIso,platforms\nWeekly Update,"Share our latest post.",https://themoralcoalition.org,"#TheMoralCoalition",2026-12-31T12:00,"bluesky;threads;instagram"'
   );
 
   const filteredPosts = posts.filter((p) => {
-    if (tab === 'failed' && !['failed', 'partial'].includes(p.status) && !p.targets.some((t) => t.status === 'manual_required')) {
+    if (tab === 'failed' && !['failed', 'partial'].includes(p.status)) {
       return false;
     } else if (['scheduled', 'draft', 'published'].includes(tab) && p.status !== tab) {
       return false;
@@ -50,28 +50,10 @@ export function PostsPage({
   const handleDuplicate = async (postId: string) => {
     try {
       await api.post(`/api/posts/${postId}/duplicate`);
-      onToast('Post duplicated to drafts.', 'success');
+      onToast('Duplicated to drafts.', 'success');
       onChanged();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to duplicate.', 'error');
-    }
-  };
-
-  const handleRedditHandoff = async (postId: string) => {
-    try {
-      const res = await api.get<{
-        handoff: { submitUrl: string; title: string; body: string; subreddit: string; flairText: string };
-      }>(`/api/posts/${postId}/reddit-handoff`);
-      const textToCopy = `${res.handoff.title}\n\n${res.handoff.body}`;
-      try {
-        await navigator.clipboard.writeText(textToCopy);
-        onToast('Copied Reddit title & body to clipboard! Opening reddit.com/submit…', 'info');
-      } catch {
-        onToast('Opening Reddit submit page…', 'info');
-      }
-      window.open(res.handoff.submitUrl, '_blank', 'noopener,noreferrer');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to build Reddit handoff.', 'error');
     }
   };
 
@@ -82,7 +64,7 @@ export function PostsPage({
       return;
     }
     const items = lines.slice(1).map((line) => {
-      const [title, content, link, hashtags, scheduledLocalIso, plats, subreddit, flairText] = parseCsvLine(line);
+      const [title, content, link, hashtags, scheduledLocalIso, plats] = parseCsvLine(line);
       return {
         title: title || '',
         content: content || '',
@@ -90,8 +72,6 @@ export function PostsPage({
         hashtags: hashtags ? hashtags.split(/\s+/).filter(Boolean) : [],
         scheduledLocalIso: scheduledLocalIso || '',
         platforms: plats ? plats.split(/[;|]/).map((p) => p.trim()).filter(Boolean) : [],
-        subreddit: subreddit || undefined,
-        flairText: flairText || undefined,
       };
     });
     try {
@@ -132,13 +112,13 @@ export function PostsPage({
               onClick={() => setTab(t)}
               style={{ textTransform: 'capitalize' }}
             >
-              {t === 'failed' ? 'Needs Attention' : t}
+              {t === 'failed' ? 'Failed' : t}
             </button>
           ))}
         </div>
         <div className="row">
           <button className="btn btn-sm" onClick={() => setShowBulk(true)}>
-            <Upload size={13} /> Bulk CSV Schedule
+            <Upload size={13} /> Bulk CSV
           </button>
           <button className="btn btn-sm btn-primary" onClick={onCompose}>
             <Plus size={13} /> New Post
@@ -149,9 +129,9 @@ export function PostsPage({
       {tab === 'templates' ? (
         <div className="grid-auto">
           {templates.length === 0 ? (
-            <div className="card empty-state">
+            <div className="card empty-state" style={{ gridColumn: '1 / -1' }}>
               <FileText size={24} className="faint" />
-              <p>No reusable templates yet. Click &ldquo;Template&rdquo; inside the Post Composer to save one.</p>
+              <p>No templates yet. Click &ldquo;Save Template&rdquo; inside the composer to reuse post formats.</p>
             </div>
           ) : (
             templates.map((tpl) => (
@@ -170,17 +150,17 @@ export function PostsPage({
                     <Trash2 size={14} />
                   </button>
                 </div>
-                <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>
+                <p className="muted" style={{ fontSize: 13, margin: '0 0 12px' }}>
                   {tpl.baseContent.slice(0, 140) || tpl.baseTitle}
                 </p>
                 <div className="row-between">
-                  <div className="row" style={{ gap: 3 }}>
+                  <div className="row" style={{ gap: 4 }}>
                     {tpl.targetPlatforms.map((pid) => (
                       <PlatformBadge key={pid} platform={pid} size="xs" />
                     ))}
                   </div>
                   <button className="btn btn-sm btn-primary" onClick={() => onUseTemplate(tpl)}>
-                    Use Template
+                    Use
                   </button>
                 </div>
               </div>
@@ -192,14 +172,14 @@ export function PostsPage({
           {recurrences.length === 0 ? (
             <div className="empty-state">
               <Repeat size={24} className="faint" />
-              <p>No recurring post series yet. Toggle &ldquo;Recurring&rdquo; in the Post Composer to automate repeating content.</p>
+              <p>No recurring series yet. Enable &ldquo;Repeat&rdquo; when scheduling a post.</p>
             </div>
           ) : (
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Series Name</th>
+                    <th>Series</th>
                     <th>Schedule</th>
                     <th>Timezone</th>
                     <th>Queued</th>
@@ -215,7 +195,7 @@ export function PostsPage({
                         {r.frequency} at {r.timeOfDay}
                       </td>
                       <td className="muted">{r.timezone}</td>
-                      <td>{r.generatedCount} generated</td>
+                      <td>{r.generatedCount}</td>
                       <td><StatusPill status={r.active ? 'scheduled' : 'paused'} /></td>
                       <td style={{ textAlign: 'right' }}>
                         <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -225,7 +205,7 @@ export function PostsPage({
                           <button
                             className="btn btn-sm btn-danger"
                             onClick={async () => {
-                              if (!window.confirm('Delete this recurring series? (Already queued posts stay intact.)')) return;
+                              if (!window.confirm('Delete this recurring series? Queued posts remain scheduled.')) return;
                               await api.del(`/api/recurrences/${r.id}`);
                               onChanged();
                             }}
@@ -247,78 +227,58 @@ export function PostsPage({
             <input
               className="input"
               style={{ maxWidth: 320 }}
-              placeholder="Search titles or captions…"
+              placeholder="Search posts…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             <span className="faint">{filteredPosts.length} post(s)</span>
           </div>
           {filteredPosts.length === 0 ? (
-            <div className="empty-state">No posts match this filter.</div>
+            <div className="empty-state">No posts here yet.</div>
           ) : (
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
                     <th>Post</th>
-                    <th>Platforms</th>
+                    <th>Channels</th>
                     <th>Scheduled</th>
                     <th>Status</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPosts.map((p) => {
-                    const hasReddit = p.targets.some((t) => t.platform === 'reddit');
-                    return (
-                      <tr key={p.id}>
-                        <td style={{ maxWidth: 340 }}>
-                          <div style={{ fontWeight: 600, cursor: 'pointer' }} onClick={() => onEditPost(p)}>
-                            {p.title || p.baseContent.slice(0, 65) || 'Untitled'}
-                          </div>
-                          <div className="faint" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {p.baseContent.slice(0, 90)}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="row" style={{ gap: 4 }}>
-                            {p.targets.map((t, i) => (
-                              <PlatformBadge key={`${t.platform}-${i}`} platform={t.platform} size="xs" />
-                            ))}
-                          </div>
-                        </td>
-                        <td className="muted">
-                          {p.scheduledAtUtc ? formatUtcInTz(p.scheduledAtUtc, workspace.timezone) : 'Draft'}
-                        </td>
-                        <td>
-                          <StatusPill
-                            status={
-                              p.targets.some((t) => t.status === 'manual_required') && p.status === 'scheduled'
-                                ? 'manual_required'
-                                : p.status
-                            }
-                          />
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div className="row" style={{ justifyContent: 'flex-end' }}>
-                            {hasReddit && (
-                              <button
-                                className="btn btn-sm"
-                                title="Copy Reddit content and open reddit.com/submit"
-                                onClick={() => void handleRedditHandoff(p.id)}
-                              >
-                                <ExternalLink size={12} /> Reddit Submit
-                              </button>
-                            )}
-                            <button className="btn btn-sm" onClick={() => onEditPost(p)}>Edit</button>
-                            <button className="icon-btn" title="Duplicate to draft" onClick={() => void handleDuplicate(p.id)}>
-                              <Copy size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {filteredPosts.map((p) => (
+                    <tr key={p.id}>
+                      <td style={{ maxWidth: 360 }}>
+                        <div style={{ fontWeight: 600, cursor: 'pointer' }} onClick={() => onEditPost(p)}>
+                          {p.title || p.baseContent.slice(0, 65) || 'Untitled'}
+                        </div>
+                        <div className="faint" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {p.baseContent.slice(0, 90)}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          {p.targets.map((t, i) => (
+                            <PlatformBadge key={`${t.platform}-${i}`} platform={t.platform} size="xs" />
+                          ))}
+                        </div>
+                      </td>
+                      <td className="muted">
+                        {p.scheduledAtUtc ? formatUtcInTz(p.scheduledAtUtc, workspace.timezone) : 'Draft'}
+                      </td>
+                      <td><StatusPill status={p.status} /></td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="row" style={{ justifyContent: 'flex-end' }}>
+                          <button className="btn btn-sm" onClick={() => onEditPost(p)}>Edit</button>
+                          <button className="icon-btn" title="Duplicate to draft" onClick={() => void handleDuplicate(p.id)}>
+                            <Copy size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -328,19 +288,19 @@ export function PostsPage({
 
       {showBulk && (
         <div className="modal-backdrop" onClick={() => setShowBulk(false)}>
-          <div className="modal modal-sm" style={{ width: 'min(700px, 100%)' }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal modal-sm" style={{ width: 'min(680px, 100%)' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3 className="card-title">Bulk Schedule via CSV</h3>
+              <h3 className="card-title">Bulk Schedule (CSV)</h3>
               <button className="btn btn-sm btn-ghost" onClick={() => setShowBulk(false)}>Close</button>
             </div>
             <div className="modal-body">
               <p className="muted" style={{ fontSize: 12.5, marginTop: 0 }}>
-                Separate multiple platforms with semicolons (e.g. <code>bluesky;threads;linkedin</code>).
-                Timestamps use workspace timezone (<strong>{workspace.timezone}</strong>). Up to 500 rows per batch; unlimited total posts.
+                Separate multiple channels with semicolons (<code>bluesky;threads;instagram</code>). Times use{' '}
+                <strong>{workspace.timezone}</strong>.
               </p>
               <textarea
                 className="textarea mono"
-                style={{ minHeight: 200 }}
+                style={{ minHeight: 190 }}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
               />

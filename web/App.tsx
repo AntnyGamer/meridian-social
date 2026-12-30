@@ -1,18 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  LayoutDashboard,
   Calendar,
   FileText,
   Image,
   BarChart3,
   Link2,
-  Activity,
   Settings,
   Plus,
   Bell,
   LogOut,
   Menu,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from './api';
 import type {
@@ -29,58 +28,63 @@ import type {
 } from './types';
 import { tzAbbreviation } from './utils/time';
 import { AuthPage } from './pages/AuthPage';
-import { OverviewPage, type OverviewData } from './pages/OverviewPage';
 import { PostsPage } from './pages/PostsPage';
 import { MediaPage } from './pages/MediaPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AccountsPage } from './pages/AccountsPage';
-import { ActivityPage } from './pages/ActivityPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CalendarView } from './components/CalendarView';
 import { ComposerModal } from './components/ComposerModal';
 import { ToastContainer, type ToastItem } from './components/Toast';
 
-const NAV_ITEMS: Array<{ id: PageRoute; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+interface OverviewCounts {
+  scheduled: number;
+  drafts: number;
+  published: number;
+  failed: number;
+  connectedAccounts: number;
+  mediaCount: number;
+  mediaBytes: number;
+}
+
+const NAV_ITEMS: Array<{ id: PageRoute; label: string; icon: typeof Calendar }> = [
   { id: 'calendar', label: 'Calendar', icon: Calendar },
-  { id: 'posts', label: 'Posts & Templates', icon: FileText },
-  { id: 'media', label: 'Media Library', icon: Image },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'accounts', label: 'Accounts', icon: Link2 },
-  { id: 'activity', label: 'Activity & Errors', icon: Activity },
-  { id: 'settings', label: 'Settings & Backups', icon: Settings },
+  { id: 'posts', label: 'Posts', icon: FileText },
+  { id: 'media', label: 'Media', icon: Image },
+  { id: 'analytics', label: 'Insights', icon: BarChart3 },
+  { id: 'accounts', label: 'Channels', icon: Link2 },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 function parseHashRoute(): PageRoute {
   const clean = window.location.hash.replace(/^#\/?/, '').split('?')[0];
   const valid = NAV_ITEMS.map((n) => n.id);
-  return valid.includes(clean as PageRoute) ? (clean as PageRoute) : 'overview';
+  return valid.includes(clean as PageRoute) ? (clean as PageRoute) : 'calendar';
 }
 
 export function App() {
   const [authLoaded, setAuthLoaded] = useState(false);
-  const [appName, setAppName] = useState('Meridian Social');
+  const [appName, setAppName] = useState('TMC Social');
   const [initialized, setInitialized] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const [route, setRoute] = useState<PageRoute>(parseHashRoute);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [activeWsId, setActiveWsId] = useState<string>('');
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [platforms, setPlatforms] = useState<PlatformInfo[]>([]);
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [posts, setPosts] = useState<PostRecord[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [templates, setTemplates] = useState<PostTemplate[]>([]);
   const [recurrences, setRecurrences] = useState<RecurrenceRule[]>([]);
-  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [counts, setCounts] = useState<OverviewCounts | null>(null);
+  const [expiringAccounts, setExpiringAccounts] = useState<Array<{ id: string; display_name: string; status: string }>>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [calFilter, setCalFilter] = useState('all');
 
-  // Composer state
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<PostRecord | null>(null);
   const [composerDate, setComposerDate] = useState<string | undefined>();
@@ -90,7 +94,7 @@ export function App() {
   const pushToast = useCallback((message: string, kind: ToastItem['kind'] = 'info') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5000);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4800);
   }, []);
 
   const navigate = (r: PageRoute) => {
@@ -106,7 +110,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Show OAuth callback status notices from URL hash query string
   useEffect(() => {
     const qs = window.location.hash.split('?')[1];
     if (!qs) return;
@@ -120,7 +123,7 @@ export function App() {
     }
   }, [pushToast]);
 
-  const checkAuth = useCallback(() => {
+  useEffect(() => {
     api
       .get<{ appName: string; initialized: boolean; authenticated: boolean; user: AuthUser | null }>('/api/auth/status')
       .then((res) => {
@@ -131,37 +134,30 @@ export function App() {
       .finally(() => setAuthLoaded(true));
   }, []);
 
-  useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
-
-  const loadWorkspaces = useCallback(async () => {
+  const loadWorkspaceMeta = useCallback(async () => {
     if (!user) return;
     const [wsRes, platRes] = await Promise.all([
       api.get<{ workspaces: Workspace[] }>('/api/workspaces'),
       api.get<{ platforms: PlatformInfo[] }>('/api/platforms'),
     ]);
-    setWorkspaces(wsRes.workspaces);
+    setWorkspace(wsRes.workspaces[0] || null);
     setPlatforms(platRes.platforms);
-    setActiveWsId((cur) =>
-      cur && wsRes.workspaces.some((w) => w.id === cur) ? cur : wsRes.workspaces[0]?.id || ''
-    );
   }, [user]);
 
   useEffect(() => {
-    if (user) void loadWorkspaces();
-  }, [user, loadWorkspaces]);
+    if (user) void loadWorkspaceMeta();
+  }, [user, loadWorkspaceMeta]);
 
-  const refreshWorkspaceData = useCallback(async () => {
-    if (!user || !activeWsId) return;
-    const q = `workspaceId=${encodeURIComponent(activeWsId)}`;
+  const refreshData = useCallback(async () => {
+    if (!user || !workspace) return;
+    const q = `workspaceId=${encodeURIComponent(workspace.id)}`;
     const [accR, postR, medR, tplR, recR, ovR, ntfR] = await Promise.all([
       api.get<{ accounts: SocialAccount[] }>(`/api/accounts?${q}`),
       api.get<{ posts: PostRecord[] }>(`/api/posts?${q}`),
       api.get<{ media: MediaAsset[] }>(`/api/media?${q}`),
       api.get<{ templates: PostTemplate[] }>(`/api/templates?${q}`),
       api.get<{ recurrences: RecurrenceRule[] }>(`/api/recurrences?${q}`),
-      api.get<OverviewData>(`/api/overview?${q}`),
+      api.get<{ counts: OverviewCounts; expiringAccounts: Array<{ id: string; display_name: string; status: string }> }>(`/api/overview?${q}`),
       api.get<{ notifications: NotificationItem[]; unreadCount: number }>(`/api/notifications?${q}`),
     ]);
     setAccounts(accR.accounts);
@@ -169,16 +165,15 @@ export function App() {
     setMedia(medR.media);
     setTemplates(tplR.templates);
     setRecurrences(recR.recurrences);
-    setOverview(ovR);
+    setCounts(ovR.counts);
+    setExpiringAccounts(ovR.expiringAccounts);
     setNotifications(ntfR.notifications);
     setUnreadCount(ntfR.unreadCount);
-  }, [user, activeWsId]);
+  }, [user, workspace]);
 
   useEffect(() => {
-    void refreshWorkspaceData();
-  }, [refreshWorkspaceData]);
-
-  const activeWorkspace = workspaces.find((w) => w.id === activeWsId) || workspaces[0];
+    void refreshData();
+  }, [refreshData]);
 
   const openComposer = (opts?: { post?: PostRecord | null; localIso?: string; template?: PostTemplate | null }) => {
     setEditingPost(opts?.post ?? null);
@@ -188,13 +183,14 @@ export function App() {
   };
 
   const handleReschedule = async (postId: string, newLocalIso: string) => {
+    if (!workspace) return;
     try {
       const res = await api.post<{ dstNote?: string }>(`/api/posts/${postId}/reschedule`, {
         scheduledLocalIso: newLocalIso,
-        scheduledTimezone: activeWorkspace?.timezone,
+        scheduledTimezone: workspace.timezone,
       });
-      pushToast(res.dstNote || `Rescheduled to ${newLocalIso.replace('T', ' ')}.`, 'success');
-      void refreshWorkspaceData();
+      pushToast(res.dstNote || `Moved to ${newLocalIso.replace('T', ' ')}.`, 'success');
+      void refreshData();
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Reschedule failed.', 'error');
     }
@@ -203,8 +199,7 @@ export function App() {
   const handleLogout = async () => {
     await api.post('/api/auth/logout');
     setUser(null);
-    setWorkspaces([]);
-    setActiveWsId('');
+    setWorkspace(null);
   };
 
   if (!authLoaded) {
@@ -224,7 +219,7 @@ export function App() {
     );
   }
 
-  const pageLabel = NAV_ITEMS.find((n) => n.id === route)?.label ?? 'Dashboard';
+  const pageLabel = NAV_ITEMS.find((n) => n.id === route)?.label ?? 'Calendar';
 
   return (
     <div className="app-shell">
@@ -234,34 +229,21 @@ export function App() {
           <div className="brand-mark">M</div>
           <div style={{ minWidth: 0 }}>
             <div className="brand-title">{appName}</div>
-            <div className="brand-sub">Self-Hosted Studio</div>
+            <div className="brand-sub">The Moral Coalition</div>
           </div>
           <button
             className="icon-btn mobile-menu-btn"
             style={{ marginLeft: 'auto' }}
             onClick={() => setSidebarOpen(false)}
-            aria-label="Close navigation"
+            aria-label="Close menu"
           >
             <X size={18} />
           </button>
         </div>
 
-        <div className="workspace-switcher">
-          <div className="ws-label">Workspaces</div>
-          {workspaces.map((ws) => (
-            <button
-              key={ws.id}
-              className={`ws-btn ${ws.id === activeWorkspace?.id ? 'active' : ''}`}
-              onClick={() => {
-                setActiveWsId(ws.id);
-                setSidebarOpen(false);
-              }}
-            >
-              <span className="ws-dot" style={{ background: ws.accentColor }} />
-              <span className="ws-name">{ws.name}</span>
-            </button>
-          ))}
-        </div>
+        <button className="btn btn-primary sidebar-cta" disabled={!workspace} onClick={() => openComposer()}>
+          <Plus size={16} /> New Post
+        </button>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
@@ -281,7 +263,7 @@ export function App() {
 
         <div className="sidebar-foot">
           <div className="row-between">
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
               {user.displayName}
             </span>
             <button className="icon-btn" onClick={() => void handleLogout()} title="Sign out" aria-label="Sign out">
@@ -298,35 +280,31 @@ export function App() {
               <Menu size={19} />
             </button>
             <h1 className="page-title">{pageLabel}</h1>
-            {activeWorkspace && (
+            {workspace && (
               <span className="tz-chip">
-                {activeWorkspace.timezone} ({tzAbbreviation(activeWorkspace.timezone)})
+                {workspace.timezone} · {tzAbbreviation(workspace.timezone)}
               </span>
             )}
           </div>
           <div className="topbar-right">
             <div className="popover-wrap">
-              <button
-                className="icon-btn"
-                aria-label="Notifications"
-                onClick={() => setNotifOpen((o) => !o)}
-              >
+              <button className="icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((o) => !o)}>
                 <Bell size={18} />
                 {unreadCount > 0 && <span className="badge-dot">{unreadCount}</span>}
               </button>
               {notifOpen && (
                 <div className="popover">
-                  <div className="row-between" style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)' }}>
+                  <div className="row-between" style={{ padding: '11px 15px', borderBottom: '1px solid var(--border)' }}>
                     <strong>Notifications</strong>
                     {unreadCount > 0 && (
                       <button
                         className="btn btn-sm btn-ghost"
                         onClick={async () => {
                           await api.post('/api/notifications/read-all');
-                          void refreshWorkspaceData();
+                          void refreshData();
                         }}
                       >
-                        Mark all read
+                        Clear all
                       </button>
                     )}
                   </div>
@@ -345,78 +323,126 @@ export function App() {
                 </div>
               )}
             </div>
-            <button className="btn btn-primary btn-sm" disabled={!activeWorkspace} onClick={() => openComposer()}>
-              <Plus size={14} /> New Post
+            <button className="btn btn-primary btn-sm" disabled={!workspace} onClick={() => openComposer()}>
+              <Plus size={14} /> Compose
             </button>
           </div>
         </header>
 
         <main className="content">
-          {!activeWorkspace ? (
-            <div className="muted">Loading workspace…</div>
-          ) : route === 'overview' ? (
-            <OverviewPage
-              workspace={activeWorkspace}
-              data={overview}
-              platforms={platforms}
-              onNavigate={navigate}
-              onCompose={() => openComposer()}
-            />
-          ) : route === 'calendar' ? (
-            <CalendarView
-              posts={posts}
-              timezone={activeWorkspace.timezone}
-              platformFilter={calFilter}
-              onPlatformFilter={setCalFilter}
-              onSelectPost={(p) => openComposer({ post: p })}
-              onCreateAt={(localIso) => openComposer({ localIso })}
-              onReschedule={(id, iso) => void handleReschedule(id, iso)}
-            />
-          ) : route === 'posts' ? (
-            <PostsPage
-              workspace={activeWorkspace}
-              posts={posts}
-              templates={templates}
-              recurrences={recurrences}
-              onEditPost={(p) => openComposer({ post: p })}
-              onCompose={() => openComposer()}
-              onUseTemplate={(tpl) => openComposer({ template: tpl })}
-              onChanged={() => void refreshWorkspaceData()}
-              onToast={pushToast}
-            />
-          ) : route === 'media' ? (
-            <MediaPage
-              workspace={activeWorkspace}
-              media={media}
-              onChanged={() => void refreshWorkspaceData()}
-              onToast={pushToast}
-            />
-          ) : route === 'analytics' ? (
-            <AnalyticsPage workspace={activeWorkspace} onToast={pushToast} />
-          ) : route === 'accounts' ? (
-            <AccountsPage
-              workspace={activeWorkspace}
-              platforms={platforms}
-              accounts={accounts}
-              onChanged={() => void refreshWorkspaceData()}
-              onToast={pushToast}
-            />
-          ) : route === 'activity' ? (
-            <ActivityPage workspace={activeWorkspace} onToast={pushToast} />
+          {!workspace ? (
+            <div className="muted">Loading…</div>
           ) : (
-            <SettingsPage
-              workspaces={workspaces}
-              activeWorkspace={activeWorkspace}
-              onWorkspacesChanged={() => void loadWorkspaces()}
-              onToast={pushToast}
-            />
+            <>
+              {(counts?.failed ?? 0) > 0 && route !== 'settings' && (
+                <div className="alert alert-red">
+                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div style={{ flex: 1 }}>
+                    <strong>{counts!.failed} post(s) failed to publish.</strong>
+                    <button className="btn btn-sm" style={{ marginLeft: 10 }} onClick={() => navigate('settings')}>
+                      View &amp; Retry
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {expiringAccounts.length > 0 && route !== 'accounts' && (
+                <div className="alert alert-amber">
+                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div style={{ flex: 1 }}>
+                    <strong>{expiringAccounts.length} channel token(s) expiring soon:</strong>{' '}
+                    {expiringAccounts.map((a) => a.display_name).join(', ')}.
+                    <button className="btn btn-sm" style={{ marginLeft: 10 }} onClick={() => navigate('accounts')}>
+                      Reconnect
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {route === 'calendar' ? (
+                <>
+                  <div className="summary-strip">
+                    <button className="summary-tile" onClick={() => navigate('posts')}>
+                      <div>
+                        <div className="summary-tile-label">Scheduled</div>
+                        <div className="summary-tile-val">{counts?.scheduled ?? 0}</div>
+                      </div>
+                    </button>
+                    <button className="summary-tile" onClick={() => navigate('posts')}>
+                      <div>
+                        <div className="summary-tile-label">Published</div>
+                        <div className="summary-tile-val" style={{ color: 'var(--green)' }}>{counts?.published ?? 0}</div>
+                      </div>
+                    </button>
+                    <button className="summary-tile" onClick={() => navigate('posts')}>
+                      <div>
+                        <div className="summary-tile-label">Drafts</div>
+                        <div className="summary-tile-val">{counts?.drafts ?? 0}</div>
+                      </div>
+                    </button>
+                    <button className="summary-tile" onClick={() => navigate('accounts')}>
+                      <div>
+                        <div className="summary-tile-label">Connected Channels</div>
+                        <div className="summary-tile-val" style={{ color: 'var(--accent)' }}>{counts?.connectedAccounts ?? 0}</div>
+                      </div>
+                    </button>
+                  </div>
+
+                  <CalendarView
+                    posts={posts}
+                    timezone={workspace.timezone}
+                    platformFilter={calFilter}
+                    availablePlatforms={platforms.map((p) => p.id)}
+                    onPlatformFilter={setCalFilter}
+                    onSelectPost={(p) => openComposer({ post: p })}
+                    onCreateAt={(localIso) => openComposer({ localIso })}
+                    onReschedule={(id, iso) => void handleReschedule(id, iso)}
+                  />
+                </>
+              ) : route === 'posts' ? (
+                <PostsPage
+                  workspace={workspace}
+                  posts={posts}
+                  templates={templates}
+                  recurrences={recurrences}
+                  onEditPost={(p) => openComposer({ post: p })}
+                  onCompose={() => openComposer()}
+                  onUseTemplate={(tpl) => openComposer({ template: tpl })}
+                  onChanged={() => void refreshData()}
+                  onToast={pushToast}
+                />
+              ) : route === 'media' ? (
+                <MediaPage
+                  workspace={workspace}
+                  media={media}
+                  onChanged={() => void refreshData()}
+                  onToast={pushToast}
+                />
+              ) : route === 'analytics' ? (
+                <AnalyticsPage workspace={workspace} onToast={pushToast} />
+              ) : route === 'accounts' ? (
+                <AccountsPage
+                  workspace={workspace}
+                  platforms={platforms}
+                  accounts={accounts}
+                  onChanged={() => void refreshData()}
+                  onToast={pushToast}
+                />
+              ) : (
+                <SettingsPage
+                  activeWorkspace={workspace}
+                  onWorkspacesChanged={() => void loadWorkspaceMeta()}
+                  onToast={pushToast}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
 
-      {composerOpen && activeWorkspace && (
+      {composerOpen && workspace && (
         <ComposerModal
-          workspace={activeWorkspace}
+          workspace={workspace}
           platforms={platforms}
           accounts={accounts}
           media={media}
@@ -427,7 +453,7 @@ export function App() {
           onMediaAdded={(assets) => setMedia((prev) => [...assets, ...prev])}
           onSaved={(msg) => {
             pushToast(msg, 'success');
-            void refreshWorkspaceData();
+            void refreshData();
           }}
           onClose={() => setComposerOpen(false)}
         />

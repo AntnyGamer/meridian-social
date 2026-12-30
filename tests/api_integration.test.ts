@@ -75,13 +75,16 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     });
     assert.equal(csrfRes.status, 403);
 
-    // 5. Default workspaces present
+    // 5. Default TMC workspace present (single-organization mode)
     const wsData = (await (await req('/api/workspaces')).json()) as { workspaces: Array<{ id: string; name: string }> };
-    assert.equal(wsData.workspaces.length, 2);
-    assert.ok(wsData.workspaces.some((w) => w.name === 'The Moral Coalition'));
-    assert.ok(wsData.workspaces.some((w) => w.name === 'Personal'));
+    assert.equal(wsData.workspaces.length, 1);
+    assert.equal(wsData.workspaces[0].name, 'The Moral Coalition');
 
-    // 6. Schedule post (with spreadsheet formula payload to test CSV export neutralization!)
+    // 6. Platforms endpoint hides policy-closed Reddit when unconfigured (automated-only UI)
+    const platRes = (await (await req('/api/platforms')).json()) as { platforms: Array<{ id: string }> };
+    assert.ok(!platRes.platforms.some((p) => p.id === 'reddit'), 'Unconfigured Reddit must stay hidden from auto-publish UI');
+
+    // 7. Schedule post on automated platform (with spreadsheet formula payload to test CSV export neutralization!)
     const postRes = await req('/api/posts', {
       method: 'POST',
       body: JSON.stringify({
@@ -91,14 +94,27 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
         mode: 'schedule',
         scheduledLocalIso: '2026-12-31T09:00',
         scheduledTimezone: 'America/New_York',
-        targets: [
-          { platform: 'reddit', accountId: null, platformOptions: { subreddit: 'ethics', postType: 'self' } },
-        ],
+        targets: [{ platform: 'bluesky', accountId: null }],
       }),
     });
     assert.equal(postRes.status, 201);
     const { post } = (await postRes.json()) as { post: { id: string; targets: Array<{ status: string }> } };
-    assert.equal(post.targets[0].status, 'manual_required');
+    assert.equal(post.targets[0].status, 'scheduled');
+
+    // Reject unconfigured Reddit schedule attempt cleanly (no manual handoff!)
+    const redditBlock = await req('/api/posts', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspaceId: 'ws_moral_coalition',
+        title: 'Blocked Reddit',
+        baseContent: 'Should reject',
+        mode: 'schedule',
+        scheduledLocalIso: '2026-12-31T10:00',
+        scheduledTimezone: 'America/New_York',
+        targets: [{ platform: 'reddit', accountId: null, platformOptions: { subreddit: 'ethics', postType: 'self' } }],
+      }),
+    });
+    assert.equal(redditBlock.status, 400);
 
     // 7. Drag-and-drop reschedule
     const resch = await req(`/api/posts/${post.id}/reschedule`, {
@@ -111,7 +127,7 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     const bulkRes = await req('/api/posts/bulk', {
       method: 'POST',
       body: JSON.stringify({
-        workspaceId: 'ws_personal',
+        workspaceId: 'ws_moral_coalition',
         items: [{ title: 'Bulk 1', content: 'Hello', scheduledLocalIso: '2027-01-05T11:00', platforms: ['bluesky'] }],
       }),
     });

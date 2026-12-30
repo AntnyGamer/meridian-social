@@ -257,22 +257,26 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       return;
     }
 
-    // 6. Platforms matrix & config status (secrets never returned!)
+    // 6. Platforms matrix & config status (only auto-publishable platforms exposed; secrets never returned!)
     if (pathname === '/api/platforms' && method === 'GET') {
       requireAuth(ctx);
-      const platforms = ALL_PLATFORM_IDS.map((id) => {
-        const a = PLATFORM_ADAPTERS[id];
-        return {
-          ...a.capabilities,
-          configured: a.isConfigured(config),
-          missingConfigKeys: a.missingConfigKeys(config),
-          pinterestEnv: id === 'pinterest' ? config.platforms.pinterestEnv : undefined,
-          tiktokAudited: id === 'tiktok' ? config.platforms.tiktokAudited : undefined,
-          linkedinOrgEnabled: id === 'linkedin' ? config.platforms.linkedinOrgEnabled : undefined,
-          xCostStandardCents: id === 'x' ? config.platforms.xCostStandardMillicents / 1000 : undefined,
-          xCostUrlCents: id === 'x' ? config.platforms.xCostUrlMillicents / 1000 : undefined,
-        };
-      });
+      const platforms = ALL_PLATFORM_IDS
+        .map((id) => {
+          const a = PLATFORM_ADAPTERS[id];
+          const configured = a.isConfigured(config);
+          return {
+            ...a.capabilities,
+            configured,
+            missingConfigKeys: a.missingConfigKeys(config),
+            pinterestEnv: id === 'pinterest' ? config.platforms.pinterestEnv : undefined,
+            tiktokAudited: id === 'tiktok' ? config.platforms.tiktokAudited : undefined,
+            linkedinOrgEnabled: id === 'linkedin' ? config.platforms.linkedinOrgEnabled : undefined,
+            xCostStandardCents: id === 'x' ? config.platforms.xCostStandardMillicents / 1000 : undefined,
+            xCostUrlCents: id === 'x' ? config.platforms.xCostUrlMillicents / 1000 : undefined,
+          };
+        })
+        // Hide policy-closed platforms (Reddit post-Oct-2026) unless the operator explicitly supplied approved legacy keys.
+        .filter((p) => p.supportTier !== 'policy_closed' || p.configured);
       sendJson(res, 200, { platforms, publicBaseUrl: config.publicBaseUrl });
       return;
     }
@@ -525,36 +529,6 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       return;
     }
 
-    const markManualDone = /^\/api\/targets\/([^/]+)\/mark-published$/.exec(pathname);
-    if (markManualDone && method === 'POST') {
-      const user = requireAuth(ctx);
-      const body = await readJsonBody<{ url?: string }>(req);
-      const tgt = db.get<{ id: string; post_id: string; workspace_id: string; platform: string }>(
-        'SELECT id, post_id, workspace_id, platform FROM post_targets WHERE id = ?',
-        markManualDone[1]
-      );
-      if (!tgt) throw new HttpError(404, 'Publish target not found.');
-      const now = new Date().toISOString();
-      db.run(
-        `UPDATE post_targets SET status='published', remote_post_url=?, published_at_utc=?, last_error_code=NULL, last_error_message=NULL, last_error_action=NULL, updated_at=? WHERE id=?`,
-        (body.url || '').slice(0, 500) || null,
-        now,
-        now,
-        tgt.id
-      );
-      recomputeParentPostStatus(db, tgt.post_id);
-      logActivity(db, {
-        workspaceId: tgt.workspace_id,
-        userId: user.id,
-        action: 'post.manual_published',
-        entityType: 'post_target',
-        entityId: tgt.id,
-        summary: `Marked manual ${tgt.platform} post as published.`,
-      });
-      sendJson(res, 200, { ok: true });
-      return;
-    }
-
     if (pathname === '/api/notifications' && method === 'GET') {
       requireAuth(ctx);
       const wsId = ctx.url.searchParams.get('workspaceId');
@@ -585,16 +559,13 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
         drafts: number;
         published: number;
         failed: number;
-        manual_required: number;
       }>(
         `SELECT
            SUM(CASE WHEN status='scheduled' THEN 1 ELSE 0 END) AS scheduled,
            SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS drafts,
            SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published,
-           SUM(CASE WHEN status IN ('failed','partial') THEN 1 ELSE 0 END) AS failed,
-           (SELECT COUNT(*) FROM post_targets WHERE workspace_id = ? AND status = 'manual_required') AS manual_required
+           SUM(CASE WHEN status IN ('failed','partial') THEN 1 ELSE 0 END) AS failed
          FROM posts WHERE workspace_id = ?`,
-        ws.id,
         ws.id
       );
       const connectedCount = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM social_accounts WHERE workspace_id = ?', ws.id)?.c ?? 0;
@@ -619,7 +590,6 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
           drafts: counts?.drafts ?? 0,
           published: counts?.published ?? 0,
           failed: counts?.failed ?? 0,
-          manualRequired: counts?.manual_required ?? 0,
           connectedAccounts: connectedCount,
           mediaCount: mediaStats?.count ?? 0,
           mediaBytes: mediaStats?.bytes ?? 0,

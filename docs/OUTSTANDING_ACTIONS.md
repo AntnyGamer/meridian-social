@@ -8,7 +8,7 @@
 | **Subdomain DNS + TLS (`social.themoralcoalition.org`)** | **$0/mo** | Uses existing domain + free Let's Encrypt via Caddy/Certbot. |
 | **Bluesky, YouTube, FB Pages, Instagram, Threads, LinkedIn Personal, TikTok, Pinterest APIs** | **$0/mo** | All official free APIs (some require review/audit for public visibility). |
 | **X / Twitter API (optional)** | **Pay-per-use credits** | No free tier. **~$0.015/post** (text/media) and **~$0.200/post WITH a URL**. Keep disabled or cap at `$0.00` in Settings if you want strictly `$0/mo`. |
-| **Reddit Data API (optional)** | **Enterprise contract only** | New public Data API requests closed Oct 31, 2026. Leave unconfigured to pay **$0** and use the built-in Assisted Manual Handoff. |
+| **Reddit Data API** | **Excluded** | New public Data API requests closed Oct 31, 2026. No manual handoff workflow; excluded unless grandfathered/enterprise keys are supplied. |
 | **Off-box Backup Storage (optional)** | **$0/mo** | OCI Always Free includes 20 GB Object Storage + local downloads via Settings. |
 
 ## Outstanding Credentials & Approvals Needed From You

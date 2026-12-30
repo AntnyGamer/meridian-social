@@ -9,7 +9,6 @@ export type NotificationCategory =
   | 'token_expiring'
   | 'token_expired'
   | 'budget_cap'
-  | 'manual_reminder'
   | 'system';
 
 export function logActivity(

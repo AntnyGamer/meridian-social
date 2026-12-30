@@ -22,6 +22,7 @@ export function CalendarView({
   posts,
   timezone,
   platformFilter,
+  availablePlatforms,
   onPlatformFilter,
   onSelectPost,
   onCreateAt,
@@ -30,6 +31,7 @@ export function CalendarView({
   posts: PostRecord[];
   timezone: string;
   platformFilter: string;
+  availablePlatforms?: PlatformId[];
   onPlatformFilter: (p: string) => void;
   onSelectPost: (post: PostRecord) => void;
   onCreateAt: (localIso: string) => void;
@@ -172,8 +174,11 @@ export function CalendarView({
             value={platformFilter}
             onChange={(e) => onPlatformFilter(e.target.value)}
           >
-            <option value="all">All platforms</option>
-            {(Object.keys(PLATFORM_META) as PlatformId[]).map((pid) => (
+            <option value="all">All channels</option>
+            {(availablePlatforms && availablePlatforms.length > 0
+              ? availablePlatforms
+              : (Object.keys(PLATFORM_META) as PlatformId[]).filter((pid) => pid !== 'reddit')
+            ).map((pid) => (
               <option key={pid} value={pid}>{PLATFORM_META[pid].name}</option>
             ))}
           </select>

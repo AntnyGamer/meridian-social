@@ -417,20 +417,8 @@ export function seedDefaultWorkspaces(db: Db, timezone = 'America/New_York'): vo
     'ws_moral_coalition',
     'moral-coalition',
     'The Moral Coalition',
-    'Primary organization workspace for campaigns, essays, shorts, and public updates.',
-    '#2334D0',
-    timezone,
-    now,
-    now
-  );
-  db.run(
-    `INSERT INTO workspaces (id, slug, name, description, accent_color, timezone, x_monthly_budget_cents, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-    'ws_personal',
-    'personal',
-    'Personal',
-    'Personal brand and individual creator accounts.',
-    '#0F766E',
+    'Official social media scheduling, media library, and analytics for The Moral Coalition.',
+    '#5e4d8b',
     timezone,
     now,
     now

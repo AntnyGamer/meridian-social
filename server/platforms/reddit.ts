@@ -112,44 +112,12 @@ export async function fetchRedditFlairs(
   return { flairs, requirements };
 }
 
-/**
- * Generates an Assisted Manual Post Handoff payload so users WITHOUT grandfathered
- * Reddit Data API keys (closed Oct 31, 2026) can still draft/schedule Reddit posts on
- * the calendar and publish cleanly in seconds without scraping or violating Reddit ToS.
- */
-export function buildRedditManualHandoff(input: {
-  subreddit?: string;
-  title?: string;
-  caption?: string;
-  link?: string;
-  flairText?: string;
-  postType?: string;
-}): { submitUrl: string; title: string; body: string; subreddit: string; flairText: string } {
-  const sub = (input.subreddit || '').replace(/^r\//i, '').trim();
-  const baseUrl = sub ? `https://www.reddit.com/r/${encodeURIComponent(sub)}/submit` : 'https://www.reddit.com/submit';
-  const u = new URL(baseUrl);
-  const postType = input.postType || (input.link ? 'link' : 'self');
-  if (input.title) u.searchParams.set('title', input.title.slice(0, 300));
-  if (postType === 'link' && input.link) {
-    u.searchParams.set('url', input.link);
-  } else if (input.caption) {
-    u.searchParams.set('text', input.caption);
-  }
-  return {
-    submitUrl: u.toString(),
-    title: input.title || '',
-    body: input.caption || '',
-    subreddit: sub,
-    flairText: input.flairText || '',
-  };
-}
-
 export const redditAdapter: PlatformAdapter = {
   capabilities: {
     id: 'reddit',
     name: 'Reddit',
     supportTier: 'policy_closed',
-    tierLabel: 'Closed · Legacy/Enterprise Keys Only',
+    tierLabel: 'Legacy / Enterprise Keys Only',
     authMode: 'oauth2',
     maxTextLength: 40000,
     maxImages: 20,
@@ -162,9 +130,9 @@ export const redditAdapter: PlatformAdapter = {
     supportsTitle: true,
     supportsAnalytics: true,
     supportsTokenRefresh: true,
-    tokenLifespanNote: 'OAuth 2.0 permanent duration refresh token (for grandfathered/approved apps only).',
-    apiCostNote: 'New public Data API requests CLOSED Oct 31, 2026. Commercial access requires enterprise contract.',
-    approvalNote: 'Full official OAuth2 adapter (subreddits, flairs, text/link/image/video) is implemented & mock-tested, but unusable without legacy/approved credentials. Built-in Assisted Manual Handoff keeps Reddit on your calendar with zero ToS violations.',
+    tokenLifespanNote: 'OAuth 2.0 permanent duration refresh token (grandfathered/approved apps only).',
+    apiCostNote: 'New public Data API requests closed Oct 31, 2026. Enterprise contract required for new apps.',
+    approvalNote: 'Hidden from automatic publishing UI unless approved legacy/enterprise Reddit OAuth keys are configured in .env.',
     rateLimitNote: '100 queries/min (legacy non-commercial free tier).',
     verificationStatus: 'mock_tested',
   },
@@ -378,7 +346,7 @@ export const redditAdapter: PlatformAdapter = {
       throw classifyHttpFailure(
         'Reddit',
         res,
-        'New Reddit public Data API keys closed Oct 31, 2026. If your credentials are revoked, use the Assisted Manual Handoff button.'
+        'Verify your approved Reddit Data API credentials and subreddit permissions.'
       );
     }
 

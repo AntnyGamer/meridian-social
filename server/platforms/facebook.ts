@@ -40,7 +40,7 @@ export const facebookAdapter: PlatformAdapter = {
     supportsTokenRefresh: false,
     tokenLifespanNote: 'Page token exchanged from long-lived user token does not expire unless password/app access changes.',
     apiCostNote: '$0 — Free Meta Graph API.',
-    approvalNote: 'Works immediately in Development Mode for Pages you admin. Meta App Review required only for external users.',
+    approvalNote: 'Works immediately in Development Mode for Facebook Pages you admin (Note: Meta deprecated the Facebook Groups API — Groups require manual sharing).',
     rateLimitNote: 'Dynamic Meta app/page call quota (~200 calls/hr/user).',
     verificationStatus: 'mock_tested',
   },

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, ExternalLink } from 'lucide-react';
 import { api } from '../api';
 import type { PlatformId, Workspace } from '../types';
 import { formatUtcInTz } from '../utils/time';
@@ -67,17 +67,6 @@ export function ActivityPage({
       load();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Retry failed.', 'error');
-    }
-  };
-
-  const markManualDone = async (targetId: string) => {
-    const url = window.prompt('Optional live post URL (leave blank to skip):', '') || '';
-    try {
-      await api.post(`/api/targets/${targetId}/mark-published`, { url });
-      onToast('Marked as published.', 'success');
-      load();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Update failed.', 'error');
     }
   };
 
@@ -154,11 +143,6 @@ export function ActivityPage({
                             <RefreshCw size={11} /> Retry Now
                           </button>
                         )}
-                        {h.status === 'manual_required' && (
-                          <button className="btn btn-sm mt-2" onClick={() => void markManualDone(h.id)}>
-                            <CheckCircle2 size={11} /> Mark Published
-                          </button>
-                        )}
                       </td>
                     </tr>
                   ))}
@@ -190,7 +174,7 @@ export function ActivityPage({
                     <tr key={a.id}>
                       <td className="muted" style={{ fontSize: 12 }}>{formatUtcInTz(a.started_at_utc, workspace.timezone)}</td>
                       <td>{a.attempt_number}</td>
-                      <td><StatusPill status={a.outcome === 'success' ? 'published' : a.outcome === 'manual_required' ? 'manual_required' : 'failed'} /></td>
+                      <td><StatusPill status={a.outcome === 'success' ? 'published' : 'failed'} /></td>
                       <td className="mono">{a.http_status ?? '—'}</td>
                       <td style={{ fontSize: 12 }}>
                         {a.error_message || 'Succeeded cleanly.'}

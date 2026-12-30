@@ -60,7 +60,6 @@ export function StatusPill({ status }: { status?: string }) {
     failed: { cls: 'pill-red', text: 'Failed' },
     paused: { cls: 'pill-slate', text: 'Paused' },
     cancelled: { cls: 'pill-slate', text: 'Cancelled' },
-    manual_required: { cls: 'pill-amber', text: 'Manual Handoff' },
     blocked_budget: { cls: 'pill-orange', text: 'Spend Cap' },
     connected: { cls: 'pill-green', text: 'Connected' },
     sandbox: { cls: 'pill-amber', text: 'Sandbox / Trial' },

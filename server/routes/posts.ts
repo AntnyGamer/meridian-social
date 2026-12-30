@@ -5,7 +5,6 @@ import { logActivity } from '../notify.js';
 import { localIsoToUtc, utcToLocalParts, formatLocalIso, isValidTimeZone } from '../timezone.js';
 import { recomputeParentPostStatus } from '../scheduler.js';
 import { getAdapter } from '../platforms/registry.js';
-import { buildRedditManualHandoff } from '../platforms/reddit.js';
 import type { MediaAssetRecord } from '../media.js';
 import type { RecurrenceFrequency } from '../recurrence.js';
 
@@ -122,13 +121,8 @@ function validateTargets(
       : [];
 
     // Hard block validation errors when scheduling/publishing (allow incomplete drafts!)
-    if (mode !== 'draft' && errs.length > 0 && tgt.platform !== 'reddit') {
+    if (mode !== 'draft' && errs.length > 0) {
       throw new HttpError(400, `${adapter.capabilities.name}: ${errs.join(' ')}`);
-    }
-
-    // Reddit closed-API: still require subreddit/title when scheduling manual handoff
-    if (mode !== 'draft' && tgt.platform === 'reddit' && errs.length > 0) {
-      throw new HttpError(400, `Reddit: ${errs.join(' ')}`);
     }
 
     const est = adapter.estimateCostMillicents ? adapter.estimateCostMillicents({ caption, link, config: ctx.config }) : 0;
@@ -429,9 +423,9 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       for (let i = 0; i < targets.length; i++) {
         const tgt = targets[i];
         const est = checks[i]?.estimatedCostMillicents ?? 0;
-        let tgtStatus = mode === 'draft' ? 'draft' : 'scheduled';
-        if (mode !== 'draft' && tgt.platform === 'reddit' && !tgt.accountId) {
-          tgtStatus = 'manual_required';
+        const tgtStatus = mode === 'draft' ? 'draft' : 'scheduled';
+        if (mode !== 'draft' && tgt.platform === 'reddit' && !ctx.config.platforms.redditClientId) {
+          throw new HttpError(400, 'Reddit automatic publishing is unavailable without approved legacy/enterprise API credentials.');
         }
         // Validate account belongs to THIS workspace (no cross-workspace hijacking!)
         let accountId: string | null = null;
@@ -550,17 +544,19 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
           );
           for (const plat of platforms) {
             const acc = accounts.find((a) => a.platform === plat);
+            if (!acc && plat === 'reddit' && !config.platforms.redditClientId) {
+              throw new Error('Reddit requires approved legacy/enterprise API credentials.');
+            }
             const opts: Record<string, unknown> = {};
             if (plat === 'reddit' && item.subreddit) {
               opts.subreddit = item.subreddit;
               if (item.flairText) opts.flairText = item.flairText;
               opts.postType = item.link ? 'link' : 'self';
             }
-            const status = plat === 'reddit' && !acc ? 'manual_required' : 'scheduled';
             db.run(
               `INSERT INTO post_targets
                (id, post_id, workspace_id, account_id, platform, account_type, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?)`,
               generateId('tgt'),
               postId,
               ws.id,
@@ -569,7 +565,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
               acc?.account_type ?? 'default',
               JSON.stringify(opts),
               `${postId}:${plat}:bulk:${idx}`,
-              status,
               conv.utcDate.toISOString(),
               config.maxRetryAttempts,
               now,
@@ -685,7 +680,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             if (!acc) throw new HttpError(400, `Account not found in workspace for ${tgt.platform}.`);
             accountId = acc.id;
           }
-          const st = effMode === 'draft' ? 'draft' : tgt.platform === 'reddit' && !accountId ? 'manual_required' : 'scheduled';
+          const st = effMode === 'draft' ? 'draft' : 'scheduled';
           db.run(
             `INSERT INTO post_targets
              (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
@@ -713,7 +708,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       } else if (scheduledUtc) {
         db.run(
           `UPDATE post_targets SET scheduled_at_utc = ?, updated_at = ?
-           WHERE post_id = ? AND status IN ('scheduled', 'draft', 'manual_required')`,
+           WHERE post_id = ? AND status IN ('scheduled', 'draft')`,
           scheduledUtc,
           now,
           postId
@@ -749,7 +744,7 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       db.run(
         `UPDATE post_targets SET scheduled_at_utc=?, next_retry_at_utc=NULL,
          status=CASE WHEN status='draft' THEN 'scheduled' ELSE status END, updated_at=?
-         WHERE post_id=? AND status IN ('draft','scheduled','manual_required')`,
+         WHERE post_id=? AND status IN ('draft','scheduled')`,
         conv.utcDate.toISOString(),
         now,
         postId
@@ -817,25 +812,6 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
     });
     const created = db.get<Record<string, unknown>>('SELECT * FROM posts WHERE id = ?', newId)!;
     sendJson(res, 201, { post: hydratePost(ctx, created) });
-    return true;
-  }
-
-  // Reddit assisted manual handoff link/payload
-  if (sub === 'reddit-handoff' && method === 'GET') {
-    const tgt = db.get<Record<string, unknown>>(
-      `SELECT * FROM post_targets WHERE post_id = ? AND platform = 'reddit' LIMIT 1`,
-      postId
-    );
-    const opts = tgt ? (JSON.parse(String(tgt.platform_options_json || '{}')) as Record<string, unknown>) : {};
-    const handoff = buildRedditManualHandoff({
-      subreddit: typeof opts.subreddit === 'string' ? opts.subreddit : undefined,
-      title: String(tgt?.title_override ?? existing.title ?? ''),
-      caption: String(tgt?.caption_override ?? existing.base_content ?? ''),
-      link: String(tgt?.link_override ?? existing.base_link ?? ''),
-      flairText: typeof opts.flairText === 'string' ? opts.flairText : undefined,
-      postType: typeof opts.postType === 'string' ? opts.postType : undefined,
-    });
-    sendJson(res, 200, { handoff });
     return true;
   }
 

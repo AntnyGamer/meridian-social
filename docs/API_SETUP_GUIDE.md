@@ -84,11 +84,11 @@ No developer portal required.
 
 ---
 
-## 8. Reddit — Legacy / Approved Keys Only (Public Requests Closed Oct 31, 2026)
+## 8. Reddit — Legacy / Approved Keys Only (Hidden From UI Otherwise)
 
 - New public Data API requests closed **October 31, 2026** under Reddit's Responsible Builder Policy.
-- **If you already hold a grandfathered/approved Reddit OAuth web app**, add Redirect URI `https://social.themoralcoalition.org/api/oauth/callback/reddit` and set `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and `REDDIT_USER_AGENT` in `.env`.
-- **Otherwise:** leave those keys blank. Meridian Social automatically switches Reddit targets to **Assisted Manual Handoff** (scheduled on the calendar, sends a notification, copies formatted title/body, and opens `reddit.com/r/<sub >/submit` cleanly without violating Reddit ToS).
+- **If you already hold a grandfathered/approved Reddit OAuth web app**, add Redirect URI `https://social.themoralcoalition.org/api/oauth/callback/reddit` and set `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and `REDDIT_USER_AGENT` in `.env` to enable it automatically.
+- **Otherwise:** leave those keys blank and Reddit stays hidden (automated-only publishing).
 
 ---
 

@@ -198,7 +198,7 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
   const pinterestEnvRaw = (env('PINTEREST_ENV') || 'sandbox').toLowerCase();
 
   return {
-    appName: env('APP_NAME') || 'Meridian Social',
+    appName: env('APP_NAME') || 'TMC Social',
     nodeEnv,
     host,
     port,

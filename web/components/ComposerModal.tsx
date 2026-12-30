@@ -331,11 +331,7 @@ export function ComposerModal({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="row">
-            <h3 className="card-title">{editingPost ? 'Edit Post' : 'Create Post'}</h3>
-            <span className="pill pill-slate">
-              <span className="ws-dot" style={{ background: workspace.accentColor, width: 7, height: 7 }} />
-              {workspace.name}
-            </span>
+            <h3 className="card-title">{editingPost ? 'Edit Post' : 'New Post'}</h3>
           </div>
           <div className="row">
             {templates.length > 0 && !editingPost && (
@@ -486,22 +482,14 @@ export function ComposerModal({
                     </div>
                   </div>
 
-                  {/* Warnings for special platforms */}
+                  {/* Warning only when X is selected */}
                   {selectedPlatforms.includes('x') && (
                     <div className="alert alert-amber">
                       <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                       <div>
-                        <strong>X API Pay-Per-Use Estimate: ${xCost.dollars}</strong>
-                        {xCost.hasUrl && ' (URL surcharge: ~13× higher than plain text!)'}.
-                        Workspace cap: <strong>${(workspace.xMonthlyBudgetCents / 100).toFixed(2)}/mo</strong>.
-                      </div>
-                    </div>
-                  )}
-                  {selectedPlatforms.includes('reddit') && !perPlatform.reddit?.accountId && (
-                    <div className="alert alert-blue">
-                      <div>
-                        <strong>Reddit Manual Handoff Mode:</strong> New public Reddit Data API requests closed Oct 31, 2026.
-                        This post will appear on your calendar and notify you with a one-click <code>reddit.com/submit</code> copy helper.
+                        <strong>X API estimate: ${xCost.dollars}</strong>
+                        {xCost.hasUrl && ' (URL posts cost ~13× more than plain text)'} · Monthly cap:{' '}
+                        <strong>${(workspace.xMonthlyBudgetCents / 100).toFixed(2)}</strong>
                       </div>
                     </div>
                   )}
@@ -515,9 +503,7 @@ export function ComposerModal({
                       value={activePlatState.accountId || ''}
                       onChange={(e) => updatePlat(activeTab, { accountId: e.target.value || null })}
                     >
-                      <option value="">
-                        {activeTab === 'reddit' ? 'Manual Handoff (no API key connected)' : '— Select account —'}
-                      </option>
+                      <option value="">— Select account —</option>
                       {accounts
                         .filter((a) => a.platform === activeTab)
                         .map((a) => (
