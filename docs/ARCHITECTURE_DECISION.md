@@ -8,7 +8,7 @@ Evaluated as of **December 2026** against the exact target environment: an exist
 
 | Criterion | **Meridian Social (Custom)** | **Postiz** | **Mixpost Lite** | **Mixpost Pro** | **OpenPost / Posthive** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **License** | 100% owner-controlled (private repo) | AGPL-3.0 (network copyleft) | MIT (legacy Lite) | Commercial ($299 one-time + renewal for updates) | AGPL-3.0 |
+| **License** | 100% owner-controlled (public repo; no AGPL obligations) | AGPL-3.0 (network copyleft) | MIT (legacy Lite) | Commercial ($299 one-time + renewal for updates) | AGPL-3.0 |
 | **Recurring / Upfront Software Cost** | **$0** | **$0** | **$0** | **$299** (1 yr updates) | **$0** |
 | **Target Platforms** | 8 free automated channels (Bluesky, YouTube, FB Pages, IG, Threads, LinkedIn, TikTok, Pinterest; X & Reddit removed) | Strong coverage (30+) | **Only 3** (X, FB Pages, Mastodon) | Most mainstream networks | Partial / evolving |
 | **Architecture & Dependencies** | **1 process** (Node 24 + `node:sqlite`, 1 prod npm dep: `busboy`) | Multi-service (Next.js + NestJS + Postgres + Redis + **Temporal**) | Laravel PHP + MySQL/MariaDB + Redis + Horizon | Laravel PHP + MySQL/MariaDB + Redis + Horizon | OpenPost: Go+SQLite; Posthive: Next+Fastify+BullMQ+Redis |

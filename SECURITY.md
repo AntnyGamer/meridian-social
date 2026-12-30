@@ -1,6 +1,6 @@
 # Security Policy
 
-This repository is private and maintained for The Moral Coalition.
+This repository is public and maintained for The Moral Coalition.
 
 ## Key Security Controls
 - Never commit `.env`, API keys, OAuth secrets, database snapshots, or uploaded media.

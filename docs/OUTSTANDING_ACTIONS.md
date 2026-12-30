@@ -13,7 +13,7 @@
 
 ## Outstanding Credentials & Approvals Needed From You
 
-1. **Private GitHub repository:** Created and pushed to private `AntnyGamer/meridian-social`.
+1. **GitHub repository:** Created and pushed to `AntnyGamer/meridian-social` (public, with secret scanning + push protection enabled).
 2. **Oracle Cloud ARM deployment access:** DNS subdomain (`social.themoralcoalition.org`), reverse proxy type (Caddy or Nginx), and SSH/deploy execution when you're ready to install.
 3. **Platform credentials & reviews:**
    - **Bluesky:** Generate App Password(s) in Bluesky Settings (ready immediately, zero review!).
