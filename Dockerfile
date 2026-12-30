@@ -1,7 +1,7 @@
 # Multi-stage build — runs cleanly on both linux/amd64 and linux/arm64 (Oracle Cloud A1)
-# Zero native C++ compilation required (uses Node.js 24 built-in node:sqlite & node:crypto)
+# Zero native C++ compilation required (uses Node.js 26 LTS built-in node:sqlite & node:crypto)
 
-FROM node:24-slim AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -13,7 +13,7 @@ COPY web ./web
 
 RUN npm run build
 
-FROM node:24-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \

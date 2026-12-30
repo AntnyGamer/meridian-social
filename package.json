@@ -1,7 +1,7 @@
 {
   "name": "meridian-social",
   "version": "1.0.0",
-  "description": "Self-hosted, zero-subscription social media scheduler and analytics dashboard built on Node.js 24 + SQLite.",
+  "description": "Self-hosted, zero-subscription social media scheduler and analytics dashboard built on Node.js 26 LTS + SQLite.",
   "private": true,
   "type": "module",
   "engines": {
@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@types/busboy": "^1.5.5",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

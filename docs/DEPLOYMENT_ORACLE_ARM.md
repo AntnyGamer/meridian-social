@@ -19,7 +19,7 @@ social.themoralcoalition.org  ->  <ORACLE_VM_PUBLIC_IP>
 ```bash
 sudo mkdir -p /opt/meridian-social
 sudo chown "$USER:$USER" /opt/meridian-social
-git clone <YOUR_PRIVATE_GITHUB_REPO_URL> /opt/meridian-social
+git clone https://github.com/AntnyGamer/meridian-social.git /opt/meridian-social
 cd /opt/meridian-social
 
 cp .env.example .env
@@ -52,7 +52,7 @@ curl -s http://127.0.0.1:4100/api/health
 ## Step 3B: Alternative Bare-Metal systemd (Zero Docker Overhead)
 
 ```bash
-# Install Node.js 24 (ARM64) if not already installed, then:
+# Install Node.js 26 LTS (ARM64) if not already installed, then:
 sudo useradd --system --home /opt/meridian-social --shell /usr/sbin/nologin meridian
 npm ci && npm run build
 sudo chown -R meridian:meridian /opt/meridian-social/data
