@@ -78,7 +78,7 @@ export function MediaPickerModal({
           </label>
           {msg && <div className="alert alert-blue">{msg}</div>}
           {media.length === 0 ? (
-            <div className="empty-state">No media assets in this workspace yet.</div>
+            <div className="empty-state">No media uploaded yet.</div>
           ) : (
             <div className="media-grid">
               {media.map((m) => {

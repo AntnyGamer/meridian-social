@@ -8,7 +8,6 @@ const TMC_HANDLE_HINTS: Partial<Record<PlatformId, string>> = {
   youtube: '@TheMoralCoalition',
   instagram: '@the.moral.coalition',
   tiktok: '@the.moral.coalition',
-  x: '@MoralCoalition',
   facebook: 'Facebook Page (Groups API deprecated by Meta)',
 };
 

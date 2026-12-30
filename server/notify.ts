@@ -92,6 +92,7 @@ export async function emitNotification(
       try {
         await fetch(targetUrl.toString(), {
           method: 'POST',
+          redirect: 'manual',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             app: config.appName,

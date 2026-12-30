@@ -10,16 +10,21 @@ export function countGraphemes(text: string): number {
   return [...text].length;
 }
 
+export function composeCaptionWithHashtags(caption: string, hashtags: string[]): string {
+  const cleaned = hashtags
+    .map((h) => h.trim())
+    .filter(Boolean)
+    .map((h) => (h.startsWith('#') ? h : `#${h}`))
+    .filter((tag) => !caption.toLowerCase().includes(tag.toLowerCase()));
+  if (cleaned.length === 0) return caption.trim();
+  const sep = caption.trim() ? '\n\n' : '';
+  return `${caption.trim()}${sep}${cleaned.join(' ')}`;
+}
+
 export function effectiveCharCount(platform: PlatformId, text: string, link: string): number {
   const combined = link && !text.includes(link) ? `${text}\n\n${link}`.trim() : text;
   if (platform === 'bluesky') return countGraphemes(combined);
-  if (platform === 'x') return combined.replace(/https?:\/\/[^\s]+/g, 'x'.repeat(23)).length;
   return combined.length;
-}
-
-export function estimateXCostDollars(caption: string, link: string): { dollars: string; hasUrl: boolean } {
-  const hasUrl = /https?:\/\/[^\s]+/i.test(`${caption} ${link}`);
-  return { dollars: hasUrl ? '0.200' : '0.015', hasUrl };
 }
 
 export function parseCsvLine(line: string): string[] {

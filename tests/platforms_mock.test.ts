@@ -6,7 +6,6 @@ import path from 'node:path';
 import { loadConfig } from '../server/config.js';
 import { PLATFORM_ADAPTERS } from '../server/platforms/registry.js';
 import { buildBlueskyFacets } from '../server/platforms/bluesky.js';
-import { estimateXPostCostMillicents } from '../server/platforms/x.js';
 import type { DecryptedAccount, PublishInput } from '../server/platforms/types.js';
 import type { MediaAssetRecord } from '../server/media.js';
 
@@ -187,23 +186,6 @@ test('LinkedIn sends LinkedIn-Version header for personal & organization URNs', 
   assert.deepEqual(authors, ['urn:li:person:12345', 'urn:li:organization:12345']);
 });
 
-test('X cost estimator flags URL surcharge and adapter surfaces 402 paid_required', async () => {
-  const cfg = loadConfig({ NODE_ENV: 'test' });
-  assert.equal(estimateXPostCostMillicents('Plain text post', '', cfg), 1500);
-  assert.equal(estimateXPostCostMillicents('Read this', 'https://example.org', cfg), 20000);
-
-  const orig = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Credits required' }), { status: 402, headers: { 'Content-Type': 'application/json' } });
-  try {
-    await assert.rejects(
-      () => PLATFORM_ADAPTERS.x.publish(cfg, baseAccount('x'), baseInput()),
-      (err: unknown) => (err as { kind?: string }).kind === 'paid_required'
-    );
-  } finally {
-    globalThis.fetch = orig;
-  }
-});
-
 test('Reddit adapter submits flair/text posts via official OAuth2 when legacy keys exist', async () => {
   const cfg = loadConfig({ NODE_ENV: 'test' });
   let submittedForm = '';
@@ -283,14 +265,13 @@ test('Pinterest switches cleanly between sandbox (Trial) and production (Standar
   assert.equal(seenUrls[1], 'https://api.pinterest.com/v5/pins');
 });
 
-test('Honest capability guards: LinkedIn/Pinterest/X reject unimplemented video & IG rejects http PUBLIC_BASE_URL', async () => {
+test('Honest capability guards: LinkedIn/Pinterest reject unimplemented video & IG rejects http PUBLIC_BASE_URL', async () => {
   const cfg = loadConfig({ NODE_ENV: 'test', PUBLIC_BASE_URL: 'http://127.0.0.1:4100' });
   const { asset, filePath } = makeTmpImage();
   const vid: MediaAssetRecord = { ...asset, kind: 'video', mime_type: 'video/mp4', filename_orig: 'clip.mp4' };
   try {
     assert.ok(PLATFORM_ADAPTERS.linkedin.validateDraft!({ title: '', caption: 'Hi', link: '', media: [vid], options: {}, config: cfg }).length > 0);
     assert.ok(PLATFORM_ADAPTERS.pinterest.validateDraft!({ title: 'Pin', caption: 'Hi', link: '', media: [vid], options: { boardId: 'b1' }, config: cfg }).length > 0);
-    assert.ok(PLATFORM_ADAPTERS.x.validateDraft!({ title: '', caption: 'Hi', link: '', media: [vid], options: {}, config: cfg }).length > 0);
     await assert.rejects(
       () => PLATFORM_ADAPTERS.instagram.publish(cfg, baseAccount('instagram', 'business'), baseInput({ media: [asset], mediaFilePaths: [filePath], signedMediaUrls: ['http://127.0.0.1:4100/x'] })),
       (err: unknown) => (err as { code?: string }).code === 'https_required'

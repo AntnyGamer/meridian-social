@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type { AppConfig } from './config.js';
 import type { Db } from './db.js';
+import { seedDefaultWorkspaces } from './db.js';
 import { generateId, hashPassword, randomToken, sha256Hex, verifyPassword } from './crypto.js';
 import { getClientIp } from './security.js';
 
@@ -50,6 +51,44 @@ export function clearSessionCookie(config: AppConfig): string {
 export function hasAnyUser(db: Db): boolean {
   const row = db.get<{ c: number }>('SELECT COUNT(*) as c FROM users');
   return Boolean(row && row.c > 0);
+}
+
+/**
+ * Ensures a single local owner account and The Moral Coalition workspace exist when
+ * running in loopback-only desktop mode (DISABLE_AUTH=true).
+ */
+export function ensureLocalOwnerUser(db: Db, timezone = 'America/New_York'): AuthUser {
+  seedDefaultWorkspaces(db, timezone);
+  const existing = db.get<{
+    id: string;
+    email: string;
+    display_name: string;
+    role: 'admin' | 'editor';
+  }>('SELECT id, email, display_name, role FROM users ORDER BY created_at ASC LIMIT 1');
+  if (existing) {
+    return {
+      id: existing.id,
+      email: existing.email,
+      displayName: existing.display_name,
+      role: existing.role,
+    };
+  }
+  const now = new Date().toISOString();
+  const id = 'usr_local_owner';
+  const email = 'local@themoralcoalition.org';
+  const displayName = 'The Moral Coalition';
+  const unusablePassword = randomToken(48);
+  db.run(
+    `INSERT INTO users (id, email, display_name, password_hash, role, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
+    id,
+    email,
+    displayName,
+    hashPassword(unusablePassword),
+    now,
+    now
+  );
+  return { id, email, displayName, role: 'admin' };
 }
 
 export function createUser(

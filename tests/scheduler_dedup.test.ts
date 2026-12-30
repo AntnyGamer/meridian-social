@@ -91,26 +91,16 @@ test('Recurrence materializer is idempotent across repeated ticks', () => {
   db.close();
 });
 
-test('X monthly budget cap blocks spend at $0 cap and refunds on HTTP 429', async () => {
+test('HTTP 429 rate limit schedules automatic retry with Retry-After cooldown', async () => {
   const { db, config, scheduler } = makeEnv();
-  seedAccount(db, config, 'acc_x', 'x');
+  seedAccount(db, config, 'acc_bs_rl', 'bluesky');
   const now = new Date('2026-12-30T15:00:00Z');
-  db.run(`INSERT INTO posts (id, workspace_id, title, base_content, base_link, status, scheduled_at_utc, created_at, updated_at) VALUES ('px', 'ws_moral_coalition', '', 'Check this out', 'https://themoralcoalition.org', 'scheduled', ?, ?, ?)`, now.toISOString(), now.toISOString(), now.toISOString());
-  db.run(`INSERT INTO post_targets (id, post_id, workspace_id, account_id, platform, idempotency_key, status, scheduled_at_utc, created_at, updated_at) VALUES ('tx', 'px', 'ws_moral_coalition', 'acc_x', 'x', 'kx1', 'scheduled', ?, ?, ?)`, now.toISOString(), now.toISOString(), now.toISOString());
-
-  // Default cap is $0.00 -> blocked_budget!
-  await scheduler.tick(now);
-  let row = db.get<{ status: string; last_error_code: string }>('SELECT status, last_error_code FROM post_targets WHERE id = ?', 'tx');
-  assert.equal(row?.status, 'blocked_budget');
-  assert.equal(row?.last_error_code, 'x_budget_cap');
-
-  // Raise cap to $1.00 and mock X returning 429 -> must schedule retry AND refund reservation!
-  db.run(`UPDATE workspaces SET x_monthly_budget_cents = 100 WHERE id = 'ws_moral_coalition'`);
-  db.run(`UPDATE post_targets SET status='scheduled', scheduled_at_utc=?, attempts=0, next_retry_at_utc=NULL WHERE id='tx'`, now.toISOString());
+  db.run(`INSERT INTO posts (id, workspace_id, title, base_content, base_link, status, scheduled_at_utc, created_at, updated_at) VALUES ('prl', 'ws_moral_coalition', '', 'Check this out', 'https://themoralcoalition.org', 'scheduled', ?, ?, ?)`, now.toISOString(), now.toISOString(), now.toISOString());
+  db.run(`INSERT INTO post_targets (id, post_id, workspace_id, account_id, platform, idempotency_key, status, scheduled_at_utc, created_at, updated_at) VALUES ('trl', 'prl', 'ws_moral_coalition', 'acc_bs_rl', 'bluesky', 'krl1', 'scheduled', ?, ?, ?)`, now.toISOString(), now.toISOString(), now.toISOString());
 
   const origFetch = globalThis.fetch;
   globalThis.fetch = async () =>
-    new Response(JSON.stringify({ detail: 'Rate limit exceeded' }), {
+    new Response(JSON.stringify({ message: 'Rate limit exceeded' }), {
       status: 429,
       headers: { 'Content-Type': 'application/json', 'Retry-After': '180' },
     });
@@ -120,11 +110,10 @@ test('X monthly budget cap blocks spend at $0 cap and refunds on HTTP 429', asyn
     globalThis.fetch = origFetch;
   }
 
-  row = db.get<{ status: string; last_error_code: string }>('SELECT status, last_error_code FROM post_targets WHERE id = ?', 'tx');
+  const row = db.get<{ status: string; last_error_code: string; next_retry_at_utc: string }>('SELECT status, last_error_code, next_retry_at_utc FROM post_targets WHERE id = ?', 'trl');
   assert.equal(row?.status, 'scheduled');
   assert.equal(row?.last_error_code, 'http_429');
-  const ws = db.get<{ x_spent_millicents: number }>('SELECT x_spent_millicents FROM workspaces WHERE id = ?', 'ws_moral_coalition');
-  assert.equal(ws?.x_spent_millicents, 0, 'X spend reservation must be refunded on 429 rejection');
+  assert.ok(row?.next_retry_at_utc && Date.parse(row.next_retry_at_utc) > now.getTime());
   db.close();
 });
 

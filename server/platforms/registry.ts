@@ -4,7 +4,6 @@ import { facebookAdapter } from './facebook.js';
 import { instagramAdapter } from './instagram.js';
 import { threadsAdapter } from './threads.js';
 import { linkedinAdapter } from './linkedin.js';
-import { xAdapter } from './x.js';
 import { redditAdapter } from './reddit.js';
 import { tiktokAdapter } from './tiktok.js';
 import { pinterestAdapter } from './pinterest.js';
@@ -17,7 +16,6 @@ export const PLATFORM_ADAPTERS: Record<PlatformId, PlatformAdapter> = {
   instagram: instagramAdapter,
   threads: threadsAdapter,
   linkedin: linkedinAdapter,
-  x: xAdapter,
   reddit: redditAdapter,
   tiktok: tiktokAdapter,
   pinterest: pinterestAdapter,

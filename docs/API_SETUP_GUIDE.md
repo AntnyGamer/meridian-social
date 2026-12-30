@@ -72,15 +72,9 @@ No developer portal required.
 
 ---
 
-## 7. X / Twitter — Paid Pay-Per-Use Credits
+## 7. X / Twitter — Excluded (Paid API Only)
 
-> **Warning:** X discontinued the free tier for general developers. Creating a post costs ~$0.015 (plain text/media) or ~$0.200 (with URL). Meridian Social defaults each workspace's X monthly cap to **`$0.00`**.
-
-1. Go to [X Developer Console](https://console.x.com/), create an app, enable **OAuth 2.0 User Authentication** (Web App, confidential client) with Read & Write permissions.
-2. Add Callback URL:
-   - `https://social.themoralcoalition.org/api/oauth/callback/x`
-3. Pre-fund credits (and set a hard spending cap inside `console.x.com`!).
-4. Put `X_CLIENT_ID` and `X_CLIENT_SECRET` in `.env`. Raise the workspace spend cap inside Meridian Social → **Settings** only when ready.
+X / Twitter was removed from TMC Social because it discontinued its free tier and charges pay-per-use API credits (`~$0.015`/post text, `~$0.200`/post with URL).
 
 ---
 

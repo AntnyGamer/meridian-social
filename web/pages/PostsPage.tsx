@@ -172,7 +172,7 @@ export function PostsPage({
           {recurrences.length === 0 ? (
             <div className="empty-state">
               <Repeat size={24} className="faint" />
-              <p>No recurring series yet. Enable &ldquo;Repeat&rdquo; when scheduling a post.</p>
+              <p>No recurring series yet. Enable &ldquo;Recurring&rdquo; when scheduling a post.</p>
             </div>
           ) : (
             <div className="table-wrap">

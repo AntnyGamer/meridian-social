@@ -96,7 +96,7 @@ export function AnalyticsPage({
             <option value={365}>Last 12 months</option>
           </select>
           <span className="faint" style={{ fontSize: 12 }}>
-            Only free official API metrics are queried (X reads skipped when spend cap is $0).
+            Metrics are pulled strictly from free official APIs.
           </span>
         </div>
         <div className="row">
@@ -147,7 +147,7 @@ export function AnalyticsPage({
             <h3 className="card-title">By Platform</h3>
           </div>
           {(data?.byPlatform.length ?? 0) === 0 ? (
-            <div className="empty-state">Connect accounts and click &ldquo;Sync Analytics&rdquo;.</div>
+            <div className="empty-state">Connect channels and click &ldquo;Sync Analytics&rdquo;.</div>
           ) : (
             <div className="table-wrap">
               <table className="table">

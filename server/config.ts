@@ -20,6 +20,7 @@ export interface AppConfig {
   sessionSecret: Buffer;
   mediaSigningSecret: Buffer;
   cookieSecure: boolean;
+  authDisabled: boolean;
   trustedOrigins: string[];
   schedulerEnabled: boolean;
   schedulerPollMs: number;
@@ -45,10 +46,6 @@ export interface AppConfig {
     linkedinClientSecret: string;
     linkedinApiVersion: string;
     linkedinOrgEnabled: boolean;
-    xClientId: string;
-    xClientSecret: string;
-    xCostStandardMillicents: number;
-    xCostUrlMillicents: number;
     redditClientId: string;
     redditClientSecret: string;
     redditUserAgent: string;
@@ -152,6 +149,13 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
   const backupDir = path.resolve(env('BACKUP_DIR') || path.join(dataDir, 'backups'));
 
   const host = env('HOST') || '127.0.0.1';
+  const isLoopbackHost = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+  const authDisabled = parseBool(env('DISABLE_AUTH'), nodeEnv === 'development' && isLoopbackHost);
+  if (authDisabled && (isProd || !isLoopbackHost)) {
+    throw new Error(
+      'DISABLE_AUTH=true is only permitted for local desktop use (NODE_ENV!=production and HOST bound to 127.0.0.1/localhost). Keep authentication enabled on public servers.'
+    );
+  }
   const port = parseIntClamped(env('PORT'), 4100, 1, 65535);
   const publicBaseUrl = (env('PUBLIC_BASE_URL') || `http://127.0.0.1:${port}`).replace(/\/+$/, '');
 
@@ -213,6 +217,7 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
     sessionSecret,
     mediaSigningSecret,
     cookieSecure: parseBool(env('COOKIE_SECURE'), isProd),
+    authDisabled,
     trustedOrigins,
     schedulerEnabled: parseBool(env('SCHEDULER_ENABLED'), nodeEnv !== 'test'),
     schedulerPollMs: parseIntClamped(env('SCHEDULER_POLL_MS'), 15000, 1000, 300000),
@@ -238,13 +243,9 @@ export function loadConfig(overrides: Partial<Record<string, string>> = {}): App
       linkedinClientSecret: (env('LINKEDIN_CLIENT_SECRET') || '').trim(),
       linkedinApiVersion: (env('LINKEDIN_API_VERSION') || '202610').trim(),
       linkedinOrgEnabled: parseBool(env('LINKEDIN_ORG_ENABLED'), false),
-      xClientId: (env('X_CLIENT_ID') || '').trim(),
-      xClientSecret: (env('X_CLIENT_SECRET') || '').trim(),
-      xCostStandardMillicents: parseIntClamped(env('X_COST_STANDARD_MILLICENTS'), 1500, 0, 1_000_000),
-      xCostUrlMillicents: parseIntClamped(env('X_COST_URL_MILLICENTS'), 20000, 0, 1_000_000),
       redditClientId: (env('REDDIT_CLIENT_ID') || '').trim(),
       redditClientSecret: (env('REDDIT_CLIENT_SECRET') || '').trim(),
-      redditUserAgent: (env('REDDIT_USER_AGENT') || 'web:meridian-social:v1.0 (by /u/unconfigured)').trim(),
+      redditUserAgent: (env('REDDIT_USER_AGENT') || 'web:tmc-social:v1.0 (by /u/unconfigured)').trim(),
       tiktokClientKey: (env('TIKTOK_CLIENT_KEY') || '').trim(),
       tiktokClientSecret: (env('TIKTOK_CLIENT_SECRET') || '').trim(),
       tiktokAudited: parseBool(env('TIKTOK_AUDITED'), false),

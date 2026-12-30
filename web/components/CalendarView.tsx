@@ -119,12 +119,17 @@ export function CalendarView({
   const renderChip = (p: PostRecord) => {
     const label = p.title || p.baseContent.slice(0, 42) || 'Untitled';
     const timeStr = p.scheduledLocalIso?.slice(11, 16) || '';
+    const canDrag = p.status === 'draft' || p.status === 'scheduled';
     return (
       <button
         key={p.id}
         type="button"
-        draggable
+        draggable={canDrag}
         onDragStart={(e) => {
+          if (!canDrag) {
+            e.preventDefault();
+            return;
+          }
           setDragPostId(p.id);
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', p.id);
@@ -138,7 +143,8 @@ export function CalendarView({
           onSelectPost(p);
         }}
         className={`cal-post-chip status-${p.status}`}
-        title={`${label} — drag to reschedule`}
+        style={{ cursor: canDrag ? undefined : 'pointer' }}
+        title={canDrag ? `${label} — drag to reschedule` : `${label} — click to view`}
       >
         <div className="cal-post-chip-title">{label}</div>
         <div className="cal-post-chip-meta">

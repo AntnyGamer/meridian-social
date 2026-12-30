@@ -131,7 +131,7 @@ export class Db {
             slug TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
-            accent_color TEXT NOT NULL DEFAULT '#2334D0',
+            accent_color TEXT NOT NULL DEFAULT '#5e4d8b',
             timezone TEXT NOT NULL DEFAULT 'America/New_York',
             x_monthly_budget_cents INTEGER NOT NULL DEFAULT 0,
             x_spent_month_key TEXT NOT NULL DEFAULT '',

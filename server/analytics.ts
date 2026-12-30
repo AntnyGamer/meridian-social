@@ -236,7 +236,14 @@ export function computeWorkspaceAnalytics(
       pEntry.engagement += eng;
       pEntry.postsTracked += 1;
 
-      const dKey = (r.published_at_utc || r.metric_date).slice(0, 10);
+      let dKey = r.metric_date.slice(0, 10);
+      if (r.published_at_utc) {
+        const pub = new Date(r.published_at_utc);
+        if (!Number.isNaN(pub.getTime())) {
+          const lp = utcToLocalParts(pub, timezone);
+          dKey = `${lp.year}-${String(lp.month).padStart(2, '0')}-${String(lp.day).padStart(2, '0')}`;
+        }
+      }
       const dEntry = dateMap.get(dKey) ?? { date: dKey, impressions: 0, views: 0, engagement: 0 };
       dEntry.impressions += r.impressions;
       dEntry.views += r.views;

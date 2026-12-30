@@ -5,7 +5,6 @@ export type PlatformId =
   | 'instagram'
   | 'threads'
   | 'linkedin'
-  | 'x'
   | 'reddit'
   | 'tiktok'
   | 'pinterest';
@@ -14,7 +13,6 @@ export type SupportTier =
   | 'ready_free'
   | 'dev_mode_free'
   | 'approval_required'
-  | 'paid_credits'
   | 'policy_closed';
 
 export interface AuthUser {
@@ -31,9 +29,6 @@ export interface Workspace {
   description: string;
   accentColor: string;
   timezone: string;
-  xMonthlyBudgetCents: number;
-  xSpentThisMonthMillicents: number;
-  currentMonthKey: string;
   createdAt: string;
 }
 
@@ -64,8 +59,6 @@ export interface PlatformInfo {
   pinterestEnv?: 'sandbox' | 'production';
   tiktokAudited?: boolean;
   linkedinOrgEnabled?: boolean;
-  xCostStandardCents?: number;
-  xCostUrlCents?: number;
 }
 
 export interface SocialAccount {

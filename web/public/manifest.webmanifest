@@ -1,0 +1,17 @@
+{
+  "name": "TMC Social — The Moral Coalition",
+  "short_name": "TMC Social",
+  "description": "Free, self-hosted social media scheduler for The Moral Coalition.",
+  "start_url": "/#/calendar",
+  "display": "standalone",
+  "background_color": "#f8f7fa",
+  "theme_color": "#5e4d8b",
+  "icons": [
+    {
+      "src": "/brand/tmc-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

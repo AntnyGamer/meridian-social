@@ -8,7 +8,6 @@ export type PlatformId =
   | 'instagram'
   | 'threads'
   | 'linkedin'
-  | 'x'
   | 'reddit'
   | 'tiktok'
   | 'pinterest';
@@ -17,7 +16,6 @@ export type SupportTier =
   | 'ready_free'        // Works free right away (app password or instant self-serve OAuth)
   | 'dev_mode_free'     // Free for your own/role accounts in Development Mode; App Review only for external users
   | 'approval_required' // Free API, but manual platform review/audit required for public production posts
-  | 'paid_credits'      // No free tier; requires prepaid pay-per-use credits
   | 'policy_closed';    // Closed to new public API requests; adapter works only with grandfathered/enterprise keys
 
 export type PublishErrorKind =

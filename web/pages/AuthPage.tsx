@@ -4,7 +4,7 @@ import type { AuthUser } from '../types';
 import { COMMON_TIMEZONES } from '../utils/time';
 
 export function AuthPage({
-  appName,
+  appName: _appName,
   initialized,
   onAuthenticated,
 }: {
@@ -53,13 +53,11 @@ export function AuthPage({
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={(e) => void handleSubmit(e)}>
-        <div className="row" style={{ marginBottom: 22 }}>
-          <div className="brand-mark">M</div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.02em' }}>{appName}</div>
-            <div className="faint" style={{ fontSize: 12 }}>
-              The Moral Coalition
-            </div>
+        <div className="auth-brand-row">
+          <img src="/brand/tmc-logo.webp" alt="The Moral Coalition emblem" className="brand-emblem brand-emblem-lg" />
+          <div className="brand-wordmark-wrap">
+            <img src="/brand/tmc-wordmark.webp" alt="The Moral Coalition" className="brand-wordmark brand-wordmark-lg" />
+            <span className="brand-sub-pill">Social</span>
           </div>
         </div>
 

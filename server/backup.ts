@@ -15,7 +15,7 @@ function csvEscape(value: unknown): string {
 }
 
 export function exportWorkspaceJson(db: Db, workspaceId: string): Record<string, unknown> {
-  const workspace = db.get('SELECT id, slug, name, description, accent_color, timezone, x_monthly_budget_cents, created_at, updated_at FROM workspaces WHERE id = ?', workspaceId);
+  const workspace = db.get('SELECT id, slug, name, description, accent_color, timezone, created_at, updated_at FROM workspaces WHERE id = ?', workspaceId);
   if (!workspace) throw new Error('Workspace not found.');
 
   // Intentionally NEVER export encrypted tokens/credentials into portable workspace JSON exports!

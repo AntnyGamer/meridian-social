@@ -6,7 +6,6 @@ import { decryptSecret, encryptSecret, generateId } from './crypto.js';
 import { buildSignedPublicMediaUrl, getMediaFilePath, type MediaAssetRecord } from './media.js';
 import { emitNotification, logActivity } from './notify.js';
 import { computeOccurrencesInWindow, type RecurrenceFrequency } from './recurrence.js';
-import { monthKeyInTimeZone } from './timezone.js';
 import { getAdapter } from './platforms/registry.js';
 import { PlatformError, type DecryptedAccount, type PlatformId } from './platforms/types.js';
 import { redactSecrets } from './security.js';
@@ -106,82 +105,12 @@ export function recomputeParentPostStatus(db: Db, postId: string): void {
     nextStatus = 'publishing';
   } else if (statuses.some((s) => s === 'scheduled')) {
     nextStatus = 'scheduled';
-  } else if (statuses.some((s) => s === 'published') && statuses.some((s) => ['failed', 'blocked_budget'].includes(s))) {
+  } else if (statuses.some((s) => s === 'published') && statuses.some((s) => s === 'failed')) {
     nextStatus = 'partial';
-  } else if (statuses.some((s) => s === 'failed' || s === 'blocked_budget')) {
+  } else if (statuses.some((s) => s === 'failed')) {
     nextStatus = 'failed';
   }
   db.run('UPDATE posts SET status = ?, updated_at = ? WHERE id = ?', nextStatus, new Date().toISOString(), postId);
-}
-
-/**
- * Checks whether the workspace X monthly credit cap permits spending `costMillicents`.
- * Uses atomic check inside the scheduler transaction so concurrent X posts cannot blow past the cap.
- */
-function reserveXBudgetIfAllowed(
-  db: Db,
-  workspaceId: string,
-  targetId: string,
-  costMillicents: number,
-  now: Date
-): { allowed: boolean; budgetCents: number; spentMillicents: number } {
-  const ws = db.get<{ timezone: string; x_monthly_budget_cents: number; x_spent_month_key: string; x_spent_millicents: number }>(
-    'SELECT timezone, x_monthly_budget_cents, x_spent_month_key, x_spent_millicents FROM workspaces WHERE id = ?',
-    workspaceId
-  );
-  if (!ws) return { allowed: false, budgetCents: 0, spentMillicents: 0 };
-  const monthKey = monthKeyInTimeZone(now, ws.timezone || 'America/New_York');
-  const currentSpent = ws.x_spent_month_key === monthKey ? ws.x_spent_millicents : 0;
-  const budgetMillicents = Math.max(0, ws.x_monthly_budget_cents) * 1000;
-
-  if (currentSpent + costMillicents > budgetMillicents) {
-    return { allowed: false, budgetCents: ws.x_monthly_budget_cents, spentMillicents: currentSpent };
-  }
-
-  db.transaction(() => {
-    db.run(
-      'UPDATE workspaces SET x_spent_month_key = ?, x_spent_millicents = ?, updated_at = ? WHERE id = ?',
-      monthKey,
-      currentSpent + costMillicents,
-      now.toISOString(),
-      workspaceId
-    );
-    db.run(
-      `INSERT INTO cost_ledger (id, workspace_id, post_target_id, platform, month_key, millicents, reason, created_at)
-       VALUES (?, ?, ?, 'x', ?, ?, 'Scheduled X API publish reservation', ?)`,
-      generateId('cst'),
-      workspaceId,
-      targetId,
-      monthKey,
-      costMillicents,
-      now.toISOString()
-    );
-  });
-
-  return { allowed: true, budgetCents: ws.x_monthly_budget_cents, spentMillicents: currentSpent + costMillicents };
-}
-
-function refundXBudget(db: Db, workspaceId: string, targetId: string, costMillicents: number, now: Date): void {
-  if (costMillicents <= 0) return;
-  const ws = db.get<{ timezone: string; x_spent_month_key: string; x_spent_millicents: number }>(
-    'SELECT timezone, x_spent_month_key, x_spent_millicents FROM workspaces WHERE id = ?',
-    workspaceId
-  );
-  if (!ws) return;
-  const monthKey = monthKeyInTimeZone(now, ws.timezone || 'America/New_York');
-  if (ws.x_spent_month_key !== monthKey) return;
-  const refunded = Math.max(0, ws.x_spent_millicents - costMillicents);
-  db.run('UPDATE workspaces SET x_spent_millicents = ?, updated_at = ? WHERE id = ?', refunded, now.toISOString(), workspaceId);
-  db.run(
-    `INSERT INTO cost_ledger (id, workspace_id, post_target_id, platform, month_key, millicents, reason, created_at)
-     VALUES (?, ?, ?, 'x', ?, ?, 'Refund: publish failed before transmission', ?)`,
-    generateId('cst'),
-    workspaceId,
-    targetId,
-    monthKey,
-    -costMillicents,
-    now.toISOString()
-  );
 }
 
 export class Scheduler {
@@ -605,37 +534,6 @@ export class Scheduler {
     const mediaIds = JSON.parse(target.media_ids_override_json ?? post.media_ids_json ?? '[]') as string[];
     let options = JSON.parse(target.platform_options_json || '{}') as Record<string, unknown>;
 
-    // Enforce X workspace monthly spend cap BEFORE calling X API
-    let reservedXMillicents = 0;
-    if (target.platform === 'x' && adapter.estimateCostMillicents) {
-      const est = adapter.estimateCostMillicents({ caption, link, config: this.config });
-      const check = reserveXBudgetIfAllowed(this.db, target.workspace_id, target.id, est, now);
-      if (!check.allowed) {
-        const msg = `Blocked by X monthly spend cap ($${(check.budgetCents / 100).toFixed(2)} cap, ~$${(est / 100000).toFixed(3)} estimated for this post).`;
-        this.db.run(
-          `UPDATE post_targets SET status='blocked_budget', attempts=?, estimated_cost_millicents=?, lease_owner=NULL, lease_expires_at_utc=NULL,
-           last_error_code='x_budget_cap', last_error_message=?, last_error_action='Raise the X monthly cap in Settings > General & Security (and ensure console.x.com credits are funded), or remove the link/skip X.', updated_at=? WHERE id=?`,
-          attemptNumber,
-          est,
-          msg,
-          new Date().toISOString(),
-          target.id
-        );
-        finishAttempt({ outcome: 'budget_blocked', errorCode: 'x_budget_cap', errorMessage: msg });
-        await emitNotification(this.db, this.config, {
-          workspaceId: target.workspace_id,
-          severity: 'warning',
-          category: 'budget_cap',
-          title: 'X post paused by spend cap',
-          message: msg,
-          actionUrl: '#/settings',
-        });
-        recomputeParentPostStatus(this.db, target.post_id);
-        return;
-      }
-      reservedXMillicents = est;
-    }
-
     // Resolve media files & signed URLs
     const mediaAssets: MediaAssetRecord[] = [];
     const mediaFilePaths: string[] = [];
@@ -652,9 +550,8 @@ export class Scheduler {
 
     // Mark status = 'publishing' and increment attempts BEFORE calling remote API
     this.db.run(
-      `UPDATE post_targets SET status='publishing', attempts=?, estimated_cost_millicents=?, updated_at=? WHERE id=?`,
+      `UPDATE post_targets SET status='publishing', attempts=?, updated_at=? WHERE id=?`,
       attemptNumber,
-      reservedXMillicents,
       new Date().toISOString(),
       target.id
     );
@@ -734,19 +631,6 @@ export class Scheduler {
               message: err instanceof Error ? err.message : String(err),
               actionableHint: 'Inspect activity logs and retry.',
             });
-
-      // Refund X reservation whenever X definitely rejected the post (or failed before transmitting).
-      // Only keep the reservation on ambiguous timeouts where the tweet may have succeeded.
-      const definitelyNotCreated =
-        !transmittedFinal ||
-        pErr.kind === 'auth_expired' ||
-        pErr.kind === 'paid_required' ||
-        pErr.kind === 'policy_blocked' ||
-        pErr.kind === 'rate_limited' ||
-        pErr.kind === 'validation';
-      if (reservedXMillicents > 0 && definitelyNotCreated) {
-        refundXBudget(this.db, target.workspace_id, target.id, reservedXMillicents, now);
-      }
 
       if (pErr.kind === 'auth_expired') {
         this.db.run(
@@ -955,11 +839,6 @@ export class Scheduler {
     for (const row of accounts) {
       const adapter = getAdapter(row.platform);
       if (!adapter?.fetchAnalytics) continue;
-      // Avoid burning paid X credits automatically unless workspace explicitly budgets for X
-      if (row.platform === 'x') {
-        const ws = this.db.get<{ x_monthly_budget_cents: number }>('SELECT x_monthly_budget_cents FROM workspaces WHERE id = ?', row.workspace_id);
-        if (!ws || ws.x_monthly_budget_cents <= 0) continue;
-      }
 
       try {
         const dec = decryptAccountRow(row, this.config);

@@ -42,9 +42,13 @@ export function PostPreviewCard({
   return (
     <div className="preview-card">
       <div className="preview-head">
-        <div className="preview-avatar" style={{ background: meta.bg, color: meta.color }}>
-          {initials}
-        </div>
+        {platform !== 'reddit' && accountName === 'The Moral Coalition' ? (
+          <img src="/brand/tmc-logo.webp" alt={accountName} className="preview-avatar preview-avatar-img" />
+        ) : (
+          <div className="preview-avatar" style={{ background: meta.bg, color: meta.color }}>
+            {initials}
+          </div>
+        )}
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>
             {platform === 'reddit'
@@ -129,7 +133,7 @@ export function PostPreviewCard({
       )}
 
       {/* Link Card */}
-      {link && ['facebook', 'linkedin', 'x', 'bluesky', 'reddit', 'pinterest'].includes(platform) && (
+      {link && ['facebook', 'linkedin', 'bluesky', 'reddit', 'pinterest'].includes(platform) && (
         <div className="preview-link-box">
           <div style={{ fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {link.replace(/^https?:\/\//, '')}

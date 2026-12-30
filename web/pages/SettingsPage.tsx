@@ -16,16 +16,17 @@ interface HealthInfo {
 
 export function SettingsPage({
   activeWorkspace,
+  authDisabled = false,
   onWorkspacesChanged,
   onToast,
 }: {
   activeWorkspace: Workspace;
+  authDisabled?: boolean;
   onWorkspacesChanged: () => void;
   onToast: (msg: string, kind?: 'success' | 'error' | 'info') => void;
 }) {
   const [tab, setTab] = useState<'general' | 'activity' | 'backups' | 'health'>('general');
   const [wsTz, setWsTz] = useState(activeWorkspace.timezone);
-  const [wsXBudget, setWsXBudget] = useState((activeWorkspace.xMonthlyBudgetCents / 100).toFixed(2));
   const [snapshots, setSnapshots] = useState<Array<{ filename: string; sizeBytes: number; createdAt: string }>>([]);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [curPw, setCurPw] = useState('');
@@ -33,7 +34,6 @@ export function SettingsPage({
 
   useEffect(() => {
     setWsTz(activeWorkspace.timezone);
-    setWsXBudget((activeWorkspace.xMonthlyBudgetCents / 100).toFixed(2));
   }, [activeWorkspace]);
 
   const loadAux = () => {
@@ -48,10 +48,8 @@ export function SettingsPage({
   const saveGeneral = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const budgetCents = Math.max(0, Math.round(Number.parseFloat(wsXBudget || '0') * 100));
       await api.patch(`/api/workspaces/${activeWorkspace.id}`, {
         timezone: wsTz,
-        xMonthlyBudgetCents: Number.isFinite(budgetCents) ? budgetCents : 0,
       });
       onToast('Settings saved.', 'success');
       onWorkspacesChanged();
@@ -100,7 +98,7 @@ export function SettingsPage({
       </div>
 
       {tab === 'general' && (
-        <div className="two-col">
+        <div className={authDisabled ? undefined : 'two-col'} style={authDisabled ? { maxWidth: 520 } : undefined}>
           <form className="card" onSubmit={(e) => void saveGeneral(e)}>
             <h3 className="card-title mb-3">Scheduling Defaults</h3>
             <div className="field">
@@ -110,32 +108,29 @@ export function SettingsPage({
                   <option key={tz} value={tz}>{tz}</option>
                 ))}
               </select>
-            </div>
-            <div className="field">
-              <label>X / Twitter Monthly Spend Cap (USD)</label>
-              <input type="number" min="0" step="0.50" className="input" value={wsXBudget} onChange={(e) => setWsXBudget(e.target.value)} />
               <span className="field-hint">
-                Defaults to $0.00 to block accidental charges. Estimated this month ({activeWorkspace.currentMonthKey}):{' '}
-                <strong>${(activeWorkspace.xSpentThisMonthMillicents / 100000).toFixed(3)}</strong>.
+                All scheduled posts and analytics windows follow this IANA timezone automatically across DST changes.
               </span>
             </div>
             <button className="btn btn-primary btn-sm" type="submit">Save Settings</button>
           </form>
 
-          <form className="card" onSubmit={(e) => void changePassword(e)}>
-            <h3 className="card-title mb-3">
-              <Shield size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Change Password
-            </h3>
-            <div className="field">
-              <label>Current Password</label>
-              <input type="password" className="input" required value={curPw} onChange={(e) => setCurPw(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>New Password (10+ characters)</label>
-              <input type="password" className="input" required minLength={10} value={newPw} onChange={(e) => setNewPw(e.target.value)} />
-            </div>
-            <button className="btn btn-sm" type="submit">Update Password</button>
-          </form>
+          {!authDisabled && (
+            <form className="card" onSubmit={(e) => void changePassword(e)}>
+              <h3 className="card-title mb-3">
+                <Shield size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Change Password
+              </h3>
+              <div className="field">
+                <label>Current Password</label>
+                <input type="password" className="input" required value={curPw} onChange={(e) => setCurPw(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>New Password (10+ characters)</label>
+                <input type="password" className="input" required minLength={10} value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+              </div>
+              <button className="btn btn-sm" type="submit">Update Password</button>
+            </form>
+          )}
         </div>
       )}
 

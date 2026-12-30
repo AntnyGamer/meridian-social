@@ -278,6 +278,32 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       throw new HttpError(400, 'startsOn must be YYYY-MM-DD.');
     }
 
+    const templatePayload = (body.templatePayload || {}) as {
+      title?: string;
+      baseContent?: string;
+      baseLink?: string;
+      hashtags?: string[];
+      mediaIds?: string[];
+      targets?: TargetPayload[];
+    };
+    const recTargets = Array.isArray(templatePayload.targets) ? templatePayload.targets : [];
+    if (recTargets.length === 0) {
+      throw new HttpError(400, 'Select at least one target platform for the recurring series.');
+    }
+    validateTargets(
+      ctx,
+      ws.id,
+      {
+        title: templatePayload.title || body.name.trim(),
+        content: templatePayload.baseContent || '',
+        link: templatePayload.baseLink || '',
+        hashtags: Array.isArray(templatePayload.hashtags) ? templatePayload.hashtags : [],
+        mediaIds: Array.isArray(templatePayload.mediaIds) ? templatePayload.mediaIds : [],
+      },
+      recTargets,
+      'schedule'
+    );
+
     const id = generateId('rec');
     const now = new Date().toISOString();
     db.run(
@@ -652,8 +678,9 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
     const hashtags = body.hashtags !== undefined ? body.hashtags : JSON.parse(String(existing.hashtags_json || '[]'));
     const mediaIds = body.mediaIds !== undefined ? body.mediaIds : JSON.parse(String(existing.media_ids_json || '[]'));
 
+    let patchChecks: Array<{ platform: string; warnings: string[]; estimatedCostMillicents: number }> = [];
     if (Array.isArray(body.targets)) {
-      validateTargets(
+      patchChecks = validateTargets(
         ctx,
         String(existing.workspace_id),
         { title: baseTitle, content: baseContent, link: baseLink, hashtags, mediaIds },
@@ -679,17 +706,20 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
       );
 
       if (Array.isArray(body.targets)) {
-        // Keep already-published targets intact; replace editable targets cleanly.
+        // Keep already-published and in-flight targets intact; replace editable targets cleanly.
         db.run(`DELETE FROM post_targets WHERE post_id = ? AND status NOT IN ('published', 'publishing', 'leased')`, postId);
         const effMode = mode || (existing.status === 'draft' ? 'draft' : 'schedule');
         for (let i = 0; i < body.targets.length; i++) {
           const tgt = body.targets[i];
-          const alreadyPublished = db.get<{ id: string }>(
-            `SELECT id FROM post_targets WHERE post_id = ? AND platform = ? AND status = 'published'`,
+          const lockedTarget = db.get<{ id: string }>(
+            `SELECT id FROM post_targets
+             WHERE post_id = ? AND platform = ? AND COALESCE(account_id, '') = COALESCE(?, '')
+               AND status IN ('published', 'publishing', 'leased')`,
             postId,
-            tgt.platform
+            tgt.platform,
+            tgt.accountId ?? null
           );
-          if (alreadyPublished) continue;
+          if (lockedTarget) continue;
           let accountId: string | null = null;
           if (tgt.accountId) {
             const acc = db.get<{ id: string }>(
@@ -702,10 +732,11 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             accountId = acc.id;
           }
           const st = effMode === 'draft' ? 'draft' : 'scheduled';
+          const est = patchChecks[i]?.estimatedCostMillicents ?? 0;
           db.run(
             `INSERT INTO post_targets
-             (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, post_id, workspace_id, account_id, platform, account_type, caption_override, title_override, hashtags_override_json, link_override, media_ids_override_json, platform_options_json, idempotency_key, status, scheduled_at_utc, max_attempts, estimated_cost_millicents, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             generateId('tgt'),
             postId,
             String(existing.workspace_id),
@@ -722,15 +753,19 @@ export async function handlePostsRoutes(ctx: RouteContext): Promise<boolean> {
             st,
             scheduledUtc,
             config.maxRetryAttempts,
+            est,
             now,
             now
           );
         }
       } else if (scheduledUtc) {
         db.run(
-          `UPDATE post_targets SET scheduled_at_utc = ?, updated_at = ?
+          `UPDATE post_targets SET scheduled_at_utc = ?,
+           status = CASE WHEN ? IN ('schedule', 'publish_now') AND status = 'draft' THEN 'scheduled' ELSE status END,
+           updated_at = ?
            WHERE post_id = ? AND status IN ('scheduled', 'draft')`,
           scheduledUtc,
+          mode || '',
           now,
           postId
         );

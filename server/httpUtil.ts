@@ -91,9 +91,6 @@ export function requireWorkspace(db: Db, workspaceId: string | null | undefined)
   slug: string;
   name: string;
   timezone: string;
-  x_monthly_budget_cents: number;
-  x_spent_month_key: string;
-  x_spent_millicents: number;
 } {
   if (!workspaceId) throw new HttpError(400, 'workspaceId is required.');
   const ws = db.get<{
@@ -101,11 +98,8 @@ export function requireWorkspace(db: Db, workspaceId: string | null | undefined)
     slug: string;
     name: string;
     timezone: string;
-    x_monthly_budget_cents: number;
-    x_spent_month_key: string;
-    x_spent_millicents: number;
   }>(
-    'SELECT id, slug, name, timezone, x_monthly_budget_cents, x_spent_month_key, x_spent_millicents FROM workspaces WHERE id = ?',
+    'SELECT id, slug, name, timezone FROM workspaces WHERE id = ?',
     workspaceId
   );
   if (!ws) throw new HttpError(404, 'Workspace not found.');
@@ -140,15 +134,22 @@ export function streamFile(
     if (m) {
       const start = m[1] ? Number.parseInt(m[1], 10) : 0;
       const end = m[2] ? Math.min(stat.size - 1, Number.parseInt(m[2], 10)) : stat.size - 1;
-      if (start <= end && start < stat.size) {
-        res.writeHead(206, {
-          ...headers,
-          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-          'Content-Length': end - start + 1,
+      if (start >= stat.size || start > end || stat.size === 0) {
+        res.writeHead(416, {
+          'Content-Range': `bytes */${stat.size}`,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
         });
-        fs.createReadStream(filePath, { start, end }).pipe(res);
+        res.end();
         return;
       }
+      res.writeHead(206, {
+        ...headers,
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Content-Length': end - start + 1,
+      });
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
     }
   }
 

@@ -138,7 +138,7 @@ export function ActivityPage({
                             {h.last_error_action && <div className="muted">{h.last_error_action}</div>}
                           </div>
                         )}
-                        {['failed', 'blocked_budget'].includes(h.status) && (
+                        {h.status === 'failed' && (
                           <button className="btn btn-sm mt-2" onClick={() => void retryTarget(h.id)}>
                             <RefreshCw size={11} /> Retry Now
                           </button>

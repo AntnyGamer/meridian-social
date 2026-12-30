@@ -11,7 +11,7 @@ import type {
   Workspace,
 } from '../types';
 import { COMMON_TIMEZONES, getLocalIsoNowPlusHours } from '../utils/time';
-import { effectiveCharCount, estimateXCostDollars } from '../utils/validation';
+import { composeCaptionWithHashtags, effectiveCharCount } from '../utils/validation';
 import { PlatformBadge, PLATFORM_META } from './PlatformBadge';
 import { PostPreviewCard } from './PostPreviews';
 import { MediaPickerModal } from './MediaPickerModal';
@@ -322,7 +322,6 @@ export function ComposerModal({
 
   const activePlatInfo = activeTab === 'base' ? null : platforms.find((p) => p.id === activeTab);
   const activePlatState = activeTab === 'base' ? null : perPlatform[activeTab];
-  const xCost = estimateXCostDollars(perPlatform.x?.captionOverride || baseContent, perPlatform.x?.linkOverride || baseLink);
   const prevState = perPlatform[previewPlatform];
   const prevAcc = accounts.find((a) => a.id === prevState?.accountId);
 
@@ -367,6 +366,12 @@ export function ComposerModal({
             </div>
           )}
 
+          {editingPost?.status === 'published' && (
+            <div className="alert alert-blue">
+              <span>This post is already published. Saving changes updates your local record only and will not edit or re-post already-published channels.</span>
+            </div>
+          )}
+
           {/* Target platform toggles */}
           <div className="field">
             <label>Publish to platforms</label>
@@ -381,7 +386,7 @@ export function ComposerModal({
                     onClick={() => togglePlatform(p.id)}
                   >
                     <PlatformBadge platform={p.id} size="xs" />
-                    <span>{p.name.replace(' / Twitter', '').replace(' Pages', '').replace(' & Shorts', '')}</span>
+                    <span>{p.name.replace(' Pages', '').replace(' & Shorts', '')}</span>
                   </button>
                 );
               })}
@@ -401,7 +406,7 @@ export function ComposerModal({
                     className={`tab-btn ${activeTab === pid ? 'active' : ''}`}
                     onClick={() => setActiveTab(pid)}
                   >
-                    {PLATFORM_META[pid].name.replace(' / Twitter', '')}
+                    {PLATFORM_META[pid].name}
                   </button>
                 ))}
               </div>
@@ -430,7 +435,8 @@ export function ComposerModal({
                       {selectedPlatforms.map((pid) => {
                         const info = platforms.find((p) => p.id === pid);
                         if (!info) return null;
-                        const count = effectiveCharCount(pid, perPlatform[pid]?.captionOverride || baseContent, perPlatform[pid]?.linkOverride || baseLink);
+                        const withTags = composeCaptionWithHashtags(perPlatform[pid]?.captionOverride || baseContent, hashtags);
+                        const count = effectiveCharCount(pid, withTags, perPlatform[pid]?.linkOverride || baseLink);
                         const over = count > info.maxTextLength;
                         return (
                           <span key={pid} className={`pill ${over ? 'pill-red' : 'pill-slate'}`}>
@@ -482,17 +488,6 @@ export function ComposerModal({
                     </div>
                   </div>
 
-                  {/* Warning only when X is selected */}
-                  {selectedPlatforms.includes('x') && (
-                    <div className="alert alert-amber">
-                      <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                      <div>
-                        <strong>X API estimate: ${xCost.dollars}</strong>
-                        {xCost.hasUrl && ' (URL posts cost ~13× more than plain text)'} · Monthly cap:{' '}
-                        <strong>${(workspace.xMonthlyBudgetCents / 100).toFixed(2)}</strong>
-                      </div>
-                    </div>
-                  )}
                 </>
               ) : activePlatInfo && activePlatState ? (
                 <>

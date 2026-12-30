@@ -76,6 +76,7 @@ export async function createBlueskySession(
   const cleanPds = validateExternalHttpsUrl(pdsUrl).toString().replace(/\/+$/, '');
   const res = await safeFetch(`${cleanPds}/xrpc/com.atproto.server.createSession`, {
     method: 'POST',
+    redirect: 'manual',
     platformName: 'Bluesky',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier: identifier.trim(), password: appPassword.trim() }),

@@ -8,6 +8,8 @@ import { loadConfig } from '../server/config.js';
 import { Db } from '../server/db.js';
 import { Scheduler } from '../server/scheduler.js';
 import { createAppServer } from '../server/app.js';
+import { computeWorkspaceAnalytics } from '../server/analytics.js';
+import { signMediaAccess } from '../server/crypto.js';
 
 test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, scheduling, CSV formula defense, hot backup', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
@@ -80,9 +82,26 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     assert.equal(wsData.workspaces.length, 1);
     assert.equal(wsData.workspaces[0].name, 'The Moral Coalition');
 
-    // 6. Platforms endpoint hides policy-closed Reddit when unconfigured (automated-only UI)
+    // 6. Platforms endpoint exposes only the 8 free automated platforms (excludes paid X and unconfigured Reddit)
     const platRes = (await (await req('/api/platforms')).json()) as { platforms: Array<{ id: string }> };
+    assert.equal(platRes.platforms.length, 8);
     assert.ok(!platRes.platforms.some((p) => p.id === 'reddit'), 'Unconfigured Reddit must stay hidden from auto-publish UI');
+    assert.ok(!platRes.platforms.some((p) => p.id === 'x'), 'Paid X must be excluded from zero-cost app');
+
+    // Reject X schedule attempt cleanly
+    const xBlock = await req('/api/posts', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspaceId: 'ws_moral_coalition',
+        title: 'Blocked X',
+        baseContent: 'Should reject',
+        mode: 'schedule',
+        scheduledLocalIso: '2026-12-31T10:00',
+        scheduledTimezone: 'America/New_York',
+        targets: [{ platform: 'x', accountId: null }],
+      }),
+    });
+    assert.equal(xBlock.status, 400);
 
     // 7. Schedule post on automated platform (with spreadsheet formula payload to test CSV export neutralization!)
     const postRes = await req('/api/posts', {
@@ -164,6 +183,155 @@ test('End-to-end API lifecycle: auth bootstrap, CSRF, workspace isolation, sched
     assert.equal(health.status, 200);
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(health.headers.get('x-frame-options'), 'DENY');
+
+    // 12. Pass 4: Static /brand/* assets served with non-immutable cache (not 1y immutable)
+    const brandRes = await fetch(`${base}/brand/tmc-logo.webp`);
+    assert.equal(brandRes.status, 200);
+    assert.equal(brandRes.headers.get('content-type'), 'image/webp');
+    assert.equal(brandRes.headers.get('cache-control'), 'public, max-age=86400');
+
+    // 13. Pass 4: Recurring series rejects empty targets and unconfigured Reddit
+    const badRecEmpty = await req('/api/recurrences', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspaceId: 'ws_moral_coalition',
+        name: 'Empty Series',
+        frequency: 'weekly',
+        timeOfDay: '09:00',
+        startsOn: '2026-12-31',
+        templatePayload: { title: 'Hi', baseContent: 'Test', targets: [] },
+      }),
+    });
+    assert.equal(badRecEmpty.status, 400);
+
+    const badRecReddit = await req('/api/recurrences', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspaceId: 'ws_moral_coalition',
+        name: 'Reddit Series',
+        frequency: 'weekly',
+        timeOfDay: '09:00',
+        startsOn: '2026-12-31',
+        templatePayload: { title: 'Hi', baseContent: 'Test', targets: [{ platform: 'reddit', accountId: null }] },
+      }),
+    });
+    assert.equal(badRecReddit.status, 400);
+
+    // 14. Pass 4: PATCH draft -> schedule without omitting target status transition
+    const draftRes = await req('/api/posts', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspaceId: 'ws_moral_coalition',
+        title: 'Draft to Schedule',
+        baseContent: 'Transition test',
+        mode: 'draft',
+        targets: [{ platform: 'bluesky', accountId: null }],
+      }),
+    });
+    assert.equal(draftRes.status, 201);
+    const { post: draftPost } = (await draftRes.json()) as { post: { id: string } };
+    const promotedRes = await req(`/api/posts/${draftPost.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        mode: 'schedule',
+        scheduledLocalIso: '2027-01-10T10:00',
+        scheduledTimezone: 'America/New_York',
+      }),
+    });
+    assert.equal(promotedRes.status, 200);
+    const { post: promotedPost } = (await promotedRes.json()) as { post: { status: string; targets: Array<{ status: string }> } };
+    assert.equal(promotedPost.status, 'scheduled');
+    assert.equal(promotedPost.targets[0].status, 'scheduled');
+
+    // 15. Pass 4: Out-of-bounds byte-range media request returns 416 Range Not Satisfiable
+    const testMediaPath = path.join(config.mediaDir, 'tiny.png');
+    fs.mkdirSync(config.mediaDir, { recursive: true });
+    fs.writeFileSync(testMediaPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]));
+    db.run(
+      `INSERT INTO media_assets (id, workspace_id, filename_orig, storage_key, mime_type, kind, size_bytes, sha256, created_at)
+       VALUES ('med_range_test', 'ws_moral_coalition', 'tiny.png', 'tiny.png', 'image/png', 'image', 12, 'deadbeef', ?)`,
+      new Date().toISOString()
+    );
+    const exp = Math.floor(Date.now() / 1000) + 300;
+    const sig = signMediaAccess('med_range_test', exp, config.mediaSigningSecret);
+    const rangeRes = await fetch(`${base}/api/media/public/med_range_test?exp=${exp}&sig=${sig}`, {
+      headers: { Range: 'bytes=9999-' },
+    });
+    assert.equal(rangeRes.status, 416);
+    assert.equal(rangeRes.headers.get('content-range'), 'bytes */12');
+
+    // 16. Pass 4: Analytics timeSeries buckets late-evening EST post in workspace timezone, not UTC
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const pubUtc = new Date(`${todayIso}T02:00:00Z`);
+    const prevDate = new Date(pubUtc.getTime() - 24 * 3600_000).toISOString().slice(0, 10);
+    db.run(
+      `INSERT INTO social_accounts (id, workspace_id, platform, account_type, external_id, handle, display_name, status, created_at, updated_at)
+       VALUES ('acc_tz_test', 'ws_moral_coalition', 'bluesky', 'profile', 'did:plc:tz', 'tz.bsky.social', 'TZ Test', 'connected', ?, ?)`,
+      todayIso,
+      todayIso
+    );
+    db.run(
+      `INSERT INTO analytics_snapshots (id, workspace_id, account_id, platform, remote_post_id, metric_date, published_at_utc, likes, captured_at_utc)
+       VALUES ('anl_tz_1', 'ws_moral_coalition', 'acc_tz_test', 'bluesky', 'at://tz/1', ?, ?, 10, ?)`,
+      todayIso,
+      pubUtc.toISOString(),
+      new Date().toISOString()
+    );
+    const summary = computeWorkspaceAnalytics(db, 'ws_moral_coalition', 30);
+    assert.ok(summary.timeSeries.some((pt) => pt.date === prevDate), `Expected bucket ${prevDate}, got ${JSON.stringify(summary.timeSeries)}`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Local desktop mode disables sign-in only on loopback dev and blocks it in production', async () => {
+  assert.throws(
+    () => loadConfig({ NODE_ENV: 'production', DISABLE_AUTH: 'true', ENCRYPTION_KEY: 'a'.repeat(32), SESSION_SECRET: 'b'.repeat(32), MEDIA_SIGNING_SECRET: 'c'.repeat(32) }),
+    /DISABLE_AUTH/
+  );
+  assert.throws(
+    () => loadConfig({ NODE_ENV: 'development', HOST: '0.0.0.0', DISABLE_AUTH: 'true' }),
+    /DISABLE_AUTH/
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmc-local-'));
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    HOST: '127.0.0.1',
+    DISABLE_AUTH: 'true',
+    DATA_DIR: tmpDir,
+    DB_PATH: path.join(tmpDir, 'local.sqlite'),
+    MEDIA_DIR: path.join(tmpDir, 'media'),
+    BACKUP_DIR: path.join(tmpDir, 'backups'),
+    COOKIE_SECURE: 'false',
+    SCHEDULER_ENABLED: 'false',
+  });
+  const db = new Db(config.dbPath);
+  const scheduler = new Scheduler(db, config);
+  const server = createAppServer(db, config, scheduler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const status = (await (await fetch(`${base}/api/auth/status`)).json()) as {
+      authenticated: boolean;
+      authDisabled: boolean;
+    };
+    assert.equal(status.authenticated, true);
+    assert.equal(status.authDisabled, true);
+
+    const wsRes = await fetch(`${base}/api/workspaces`);
+    assert.equal(wsRes.status, 200);
+
+    // Cross-site CSRF must STILL be blocked even in no-sign-in local desktop mode!
+    const csrfRes = await fetch(`${base}/api/posts`, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(csrfRes.status, 403);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();

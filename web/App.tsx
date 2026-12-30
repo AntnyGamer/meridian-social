@@ -66,6 +66,7 @@ export function App() {
   const [authLoaded, setAuthLoaded] = useState(false);
   const [appName, setAppName] = useState('TMC Social');
   const [initialized, setInitialized] = useState(true);
+  const [authDisabled, setAuthDisabled] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const [route, setRoute] = useState<PageRoute>(parseHashRoute);
@@ -125,10 +126,11 @@ export function App() {
 
   useEffect(() => {
     api
-      .get<{ appName: string; initialized: boolean; authenticated: boolean; user: AuthUser | null }>('/api/auth/status')
+      .get<{ appName: string; initialized: boolean; authenticated: boolean; authDisabled?: boolean; user: AuthUser | null }>('/api/auth/status')
       .then((res) => {
         setAppName(res.appName);
         setInitialized(res.initialized);
+        setAuthDisabled(Boolean(res.authDisabled));
         setUser(res.authenticated ? res.user : null);
       })
       .finally(() => setAuthLoaded(true));
@@ -226,10 +228,10 @@ export function App() {
       <div className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`} onClick={() => setSidebarOpen(false)} />
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark">M</div>
-          <div style={{ minWidth: 0 }}>
-            <div className="brand-title">{appName}</div>
-            <div className="brand-sub">The Moral Coalition</div>
+          <img src="/brand/tmc-logo.webp" alt="The Moral Coalition emblem" className="brand-emblem" />
+          <div className="brand-wordmark-wrap">
+            <img src="/brand/tmc-wordmark.webp" alt="The Moral Coalition" className="brand-wordmark" />
+            <span className="brand-sub-pill">Social</span>
           </div>
           <button
             className="icon-btn mobile-menu-btn"
@@ -264,11 +266,13 @@ export function App() {
         <div className="sidebar-foot">
           <div className="row-between">
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
-              {user.displayName}
+              {authDisabled ? 'Local desktop app' : user.displayName}
             </span>
-            <button className="icon-btn" onClick={() => void handleLogout()} title="Sign out" aria-label="Sign out">
-              <LogOut size={15} />
-            </button>
+            {!authDisabled && (
+              <button className="icon-btn" onClick={() => void handleLogout()} title="Sign out" aria-label="Sign out">
+                <LogOut size={15} />
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -431,6 +435,7 @@ export function App() {
               ) : (
                 <SettingsPage
                   activeWorkspace={workspace}
+                  authDisabled={authDisabled}
                   onWorkspacesChanged={() => void loadWorkspaceMeta()}
                   onToast={pushToast}
                 />

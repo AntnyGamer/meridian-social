@@ -10,6 +10,7 @@ import {
   clearSessionCookie,
   createSession,
   createUser,
+  ensureLocalOwnerUser,
   getSessionUser,
   hasAnyUser,
   revokeSession,
@@ -24,7 +25,7 @@ import {
   redactSecrets,
   safeResolveInside,
 } from './security.js';
-import { isValidTimeZone, monthKeyInTimeZone } from './timezone.js';
+import { isValidTimeZone } from './timezone.js';
 import {
   getMediaFilePath,
   handleMultipartUpload,
@@ -70,10 +71,12 @@ const STATIC_MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler): http.Server {
   const authLimiter = new RateLimiter();
+  const localOwner = config.authDisabled ? ensureLocalOwnerUser(db) : null;
   const webDistDir = path.resolve(process.cwd(), 'dist', 'web');
 
   const serveStatic = (req: http.IncomingMessage, res: http.ServerResponse, pathname: string) => {
@@ -104,9 +107,14 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     const ext = path.extname(fullPath).toLowerCase();
     const mime = STATIC_MIME[ext] || 'application/octet-stream';
     const isIndex = fullPath.endsWith('index.html');
+    const isHashedAsset = fullPath.includes(`${path.sep}assets${path.sep}`);
     res.writeHead(200, {
       'Content-Type': mime,
-      'Cache-Control': isIndex ? 'no-cache' : 'public, max-age=31536000, immutable',
+      'Cache-Control': isIndex
+        ? 'no-cache'
+        : isHashedAsset
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=86400',
     });
     if ((req.method || 'GET').toUpperCase() === 'HEAD') {
       res.end();
@@ -170,14 +178,18 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     if (pathname === '/api/auth/status' && method === 'GET') {
       sendJson(res, 200, {
         appName: config.appName,
-        initialized: hasAnyUser(db),
-        authenticated: Boolean(ctx.user),
+        initialized: config.authDisabled ? true : hasAnyUser(db),
+        authenticated: config.authDisabled ? true : Boolean(ctx.user),
+        authDisabled: config.authDisabled,
         user: ctx.user,
       });
       return;
     }
 
     if (pathname === '/api/auth/setup' && method === 'POST') {
+      if (config.authDisabled) {
+        throw new HttpError(400, 'Sign-in is disabled in local desktop mode.');
+      }
       const ip = getClientIp(req);
       const rl = authLimiter.check(`setup:${ip}`, 10, 15 * 60_000);
       if (!rl.allowed) throw new HttpError(429, `Too many setup attempts. Try again in ${rl.retryAfterSec}s.`);
@@ -195,7 +207,7 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
         action: 'auth.setup',
         entityType: 'user',
         entityId: user.id,
-        summary: 'Completed initial administrator setup and created default workspaces.',
+        summary: 'Completed initial administrator setup for The Moral Coalition.',
       });
       sendJson(
         res,
@@ -207,6 +219,10 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     }
 
     if (pathname === '/api/auth/login' && method === 'POST') {
+      if (config.authDisabled) {
+        sendJson(res, 200, { user: localOwner });
+        return;
+      }
       const ip = getClientIp(req);
       const rlIp = authLimiter.check(`login:ip:${ip}`, 20, 15 * 60_000);
       if (!rlIp.allowed) {
@@ -240,6 +256,9 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     }
 
     if (pathname === '/api/auth/password' && method === 'POST') {
+      if (config.authDisabled) {
+        throw new HttpError(400, 'Password management is disabled in local desktop mode.');
+      }
       const user = requireAuth(ctx);
       const body = await readJsonBody<{ currentPassword?: string; newPassword?: string }>(req);
       try {
@@ -271,8 +290,6 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
             pinterestEnv: id === 'pinterest' ? config.platforms.pinterestEnv : undefined,
             tiktokAudited: id === 'tiktok' ? config.platforms.tiktokAudited : undefined,
             linkedinOrgEnabled: id === 'linkedin' ? config.platforms.linkedinOrgEnabled : undefined,
-            xCostStandardCents: id === 'x' ? config.platforms.xCostStandardMillicents / 1000 : undefined,
-            xCostUrlCents: id === 'x' ? config.platforms.xCostUrlMillicents / 1000 : undefined,
           };
         })
         // Hide policy-closed platforms (Reddit post-Oct-2026) unless the operator explicitly supplied approved legacy keys.
@@ -285,12 +302,9 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     if (pathname === '/api/workspaces' && method === 'GET') {
       requireAuth(ctx);
       const rows = db.all<Record<string, unknown>>('SELECT * FROM workspaces ORDER BY created_at ASC');
-      const now = new Date();
       sendJson(res, 200, {
         workspaces: rows.map((w) => {
           const tz = String(w.timezone || 'America/New_York');
-          const curMonth = monthKeyInTimeZone(now, tz);
-          const spentMillicents = w.x_spent_month_key === curMonth ? Number(w.x_spent_millicents || 0) : 0;
           return {
             id: w.id,
             slug: w.slug,
@@ -298,9 +312,6 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
             description: w.description,
             accentColor: w.accent_color,
             timezone: tz,
-            xMonthlyBudgetCents: Number(w.x_monthly_budget_cents || 0),
-            xSpentThisMonthMillicents: spentMillicents,
-            currentMonthKey: curMonth,
             createdAt: w.created_at,
           };
         }),
@@ -310,24 +321,23 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
 
     if (pathname === '/api/workspaces' && method === 'POST') {
       const user = requireAuth(ctx);
-      const body = await readJsonBody<{ name?: string; description?: string; accentColor?: string; timezone?: string; xMonthlyBudgetCents?: number }>(req);
+      const body = await readJsonBody<{ name?: string; description?: string; accentColor?: string; timezone?: string }>(req);
       if (!body.name?.trim()) throw new HttpError(400, 'Workspace name is required.');
       const tz = body.timezone && isValidTimeZone(body.timezone) ? body.timezone : 'America/New_York';
       const id = generateId('ws');
       const slugBase = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
       const slug = `${slugBase}-${id.slice(-4)}`;
-      const color = /^#[0-9a-fA-F]{6}$/.test(body.accentColor || '') ? body.accentColor! : '#2334D0';
+      const color = /^#[0-9a-fA-F]{6}$/.test(body.accentColor || '') ? body.accentColor! : '#5e4d8b';
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO workspaces (id, slug, name, description, accent_color, timezone, x_monthly_budget_cents, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO workspaces (id, slug, name, description, accent_color, timezone, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         slug,
         body.name.trim().slice(0, 80),
         (body.description || '').slice(0, 300),
         color,
         tz,
-        Math.max(0, Math.floor(body.xMonthlyBudgetCents || 0)),
         now,
         now
       );
@@ -340,17 +350,13 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
     if (wsMatch && method === 'PATCH') {
       requireAuth(ctx);
       const ws = requireWorkspace(db, wsMatch[1]);
-      const body = await readJsonBody<{ name?: string; description?: string; accentColor?: string; timezone?: string; xMonthlyBudgetCents?: number }>(req);
+      const body = await readJsonBody<{ name?: string; description?: string; accentColor?: string; timezone?: string }>(req);
       const tz = body.timezone ? (isValidTimeZone(body.timezone) ? body.timezone : (() => { throw new HttpError(400, 'Invalid IANA timezone.'); })()) : ws.timezone;
       const updates: string[] = ['timezone = ?', 'updated_at = ?'];
       const vals: Array<string | number> = [tz, new Date().toISOString()];
       if (body.name?.trim()) { updates.push('name = ?'); vals.push(body.name.trim().slice(0, 80)); }
       if (body.description !== undefined) { updates.push('description = ?'); vals.push(body.description.slice(0, 300)); }
       if (body.accentColor && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) { updates.push('accent_color = ?'); vals.push(body.accentColor); }
-      if (typeof body.xMonthlyBudgetCents === 'number' && Number.isFinite(body.xMonthlyBudgetCents)) {
-        updates.push('x_monthly_budget_cents = ?');
-        vals.push(Math.max(0, Math.floor(body.xMonthlyBudgetCents)));
-      }
       vals.push(ws.id);
       db.run(`UPDATE workspaces SET ${updates.join(', ')} WHERE id = ?`, ...vals);
       sendJson(res, 200, { ok: true });
@@ -665,7 +671,7 @@ export function createAppServer(db: Db, config: AppConfig, scheduler: Scheduler)
       return;
     }
 
-    const user = getSessionUser(db, req);
+    const user = localOwner ?? getSessionUser(db, req);
     const ctx: RouteContext = { req, res, url, pathname, method, db, config, scheduler, user };
 
     void handleApi(ctx).catch((err) => {
