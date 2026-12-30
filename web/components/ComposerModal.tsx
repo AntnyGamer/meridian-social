@@ -409,7 +409,7 @@ export function ComposerModal({
               {activeTab === 'base' ? (
                 <>
                   <div className="field">
-                    <label>Title (used by YouTube, Reddit, Pinterest & internal calendar label)</label>
+                    <label>Title (used by YouTube, Pinterest &amp; calendar label)</label>
                     <input
                       className="input"
                       placeholder="Short descriptive title…"

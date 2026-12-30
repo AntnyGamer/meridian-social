@@ -33,7 +33,11 @@ export function PostPreviewCard({
     .join(' ');
   const fullText = [caption.trim(), tagLine].filter(Boolean).join('\n\n');
   const firstMedia = media[0];
-  const initials = (accountName || meta.name).slice(0, 2).toUpperCase();
+  const rawWords = (accountName || meta.name).trim().split(/\s+/).filter(Boolean);
+  const initials =
+    rawWords.length >= 2
+      ? `${rawWords[0][0]}${rawWords[rawWords.length - 1][0]}`.toUpperCase()
+      : (rawWords[0] || meta.short).slice(0, 2).toUpperCase();
 
   return (
     <div className="preview-card">

@@ -114,7 +114,7 @@ export function ActivityPage({
                         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {h.post_title || h.post_preview?.slice(0, 50) || 'Untitled'}
                         </div>
-                        <div className="faint" style={{ fontSize: 11 }}>{h.account_name || 'Manual / unassigned'}</div>
+                        <div className="faint" style={{ fontSize: 11 }}>{h.account_name || 'Unassigned'}</div>
                       </td>
                       <td><StatusPill status={h.status} /></td>
                       <td className="muted">{h.attempts}/{h.max_attempts}</td>
