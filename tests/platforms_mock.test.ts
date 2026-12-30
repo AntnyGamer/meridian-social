@@ -6,6 +6,7 @@ import path from 'node:path';
 import { loadConfig } from '../server/config.js';
 import { PLATFORM_ADAPTERS } from '../server/platforms/registry.js';
 import { buildBlueskyFacets } from '../server/platforms/bluesky.js';
+import { queryTikTokCreatorInfo } from '../server/platforms/tiktok.js';
 import type { DecryptedAccount, PublishInput } from '../server/platforms/types.js';
 import type { MediaAssetRecord } from '../server/media.js';
 
@@ -299,6 +300,59 @@ test('TikTok detects HTTP 200 error payload when error.code !== ok', async () =>
           baseInput({ media: [asset], mediaFilePaths: [filePath], signedMediaUrls: ['https://social.themoralcoalition.org/a'], options: { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true } })
         )
     );
+  } finally {
+    globalThis.fetch = orig;
+    fs.unlinkSync(filePath);
+  }
+});
+
+test('LinkedIn presigned upload strips Authorization header and non-LinkedIn adapters reject PDFs', async () => {
+  const cfg = loadConfig({ NODE_ENV: 'test' });
+  const { asset, filePath } = makeTmpImage();
+  const pdf: MediaAssetRecord = { ...asset, kind: 'document', mime_type: 'application/pdf', filename_orig: 'brief.pdf' };
+  const orig = globalThis.fetch;
+  let putHadAuth = false;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('initializeUpload')) {
+      return new Response(
+        JSON.stringify({ value: { uploadUrl: 'https://upload.example.com/presigned?sig=1', image: 'urn:li:image:1' } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (u.includes('upload.example.com')) {
+      const h = (init?.headers || {}) as Record<string, string>;
+      putHadAuth = Boolean(h.Authorization || h.authorization);
+      return new Response('', { status: 201 });
+    }
+    return new Response('', { status: 201, headers: { 'x-restli-id': 'urn:li:share:555' } });
+  };
+  try {
+    await PLATFORM_ADAPTERS.linkedin.publish(
+      cfg,
+      baseAccount('linkedin', 'personal'),
+      baseInput({ media: [asset], mediaFilePaths: [filePath] })
+    );
+    assert.equal(putHadAuth, false, 'Presigned S3/Azure upload MUST NOT receive LinkedIn Bearer token');
+
+    for (const pid of ['bluesky', 'youtube', 'facebook', 'instagram', 'threads', 'tiktok', 'pinterest'] as const) {
+      const errs = PLATFORM_ADAPTERS[pid].validateDraft!({
+        title: 'Doc test',
+        caption: 'Attached PDF',
+        link: '',
+        media: [pdf],
+        options: pid === 'tiktok' ? { privacyLevel: 'SELF_ONLY', confirmedDisclosure: true } : pid === 'pinterest' ? { boardId: 'b1' } : {},
+        config: cfg,
+      });
+      assert.ok(errs.length > 0, `${pid} must reject PDF document attachment`);
+    }
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { code: 'invalid_token', message: 'Expired' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    await assert.rejects(() => queryTikTokCreatorInfo('tok'));
   } finally {
     globalThis.fetch = orig;
     fs.unlinkSync(filePath);

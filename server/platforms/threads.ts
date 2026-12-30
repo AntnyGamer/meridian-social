@@ -154,6 +154,7 @@ export const threadsAdapter: PlatformAdapter = {
     const errors: string[] = [];
     const text = appendLinkIfMissing(caption, link);
     if (!text.trim() && media.length === 0) errors.push('Threads requires text or media.');
+    if (media.some((m) => m.kind === 'document')) errors.push('Threads does not support PDF documents.');
     if (text.length > 500) errors.push(`Threads text limit is 500 characters (currently ${text.length}).`);
     if (media.length > 20) errors.push('Threads supports up to 20 carousel items.');
     return errors;

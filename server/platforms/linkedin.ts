@@ -174,6 +174,11 @@ export const linkedinAdapter: PlatformAdapter = {
     if (media.some((m) => m.kind === 'video')) {
       errors.push('LinkedIn video upload is not yet implemented in this build; attach image(s), a PDF document, or a link.');
     }
+    const imgs = media.filter((m) => m.kind === 'image');
+    const docs = media.filter((m) => m.kind === 'document');
+    if (imgs.length > 20) errors.push('LinkedIn supports up to 20 images per post.');
+    if (docs.length > 1) errors.push('LinkedIn supports at most 1 PDF document per post.');
+    if (imgs.length > 0 && docs.length > 0) errors.push('LinkedIn does not allow mixing images and a PDF document in the same post.');
     return errors;
   },
 
@@ -211,7 +216,8 @@ export const linkedinAdapter: PlatformAdapter = {
         const putRes = await safeFetch(uploadUrl, {
           method: 'PUT',
           platformName: 'LinkedIn Image Upload',
-          headers: { Authorization: `Bearer ${account.accessToken}`, 'Content-Type': img.asset.mime_type },
+          // Do NOT send LinkedIn Bearer token to presigned S3/Azure upload URLs!
+          headers: { 'Content-Type': img.asset.mime_type },
           body: buf,
           timeoutMs: 60_000,
         });
@@ -249,7 +255,8 @@ export const linkedinAdapter: PlatformAdapter = {
       const putRes = await safeFetch(String(val.uploadUrl || ''), {
         method: 'PUT',
         platformName: 'LinkedIn Document Upload',
-        headers: { Authorization: `Bearer ${account.accessToken}`, 'Content-Type': doc.asset.mime_type },
+        // Do NOT send LinkedIn Bearer token to presigned S3/Azure upload URLs!
+        headers: { 'Content-Type': doc.asset.mime_type },
         body: fs.readFileSync(doc.filePath),
         timeoutMs: 90_000,
       });

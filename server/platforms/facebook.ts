@@ -40,7 +40,7 @@ export const facebookAdapter: PlatformAdapter = {
     supportsTokenRefresh: false,
     tokenLifespanNote: 'Page token exchanged from long-lived user token does not expire unless password/app access changes.',
     apiCostNote: '$0 — Free Meta Graph API.',
-    approvalNote: 'Works immediately in Development Mode for Facebook Pages you admin (Note: Meta deprecated the Facebook Groups API — Groups require manual sharing).',
+    approvalNote: 'Works immediately in Development Mode for Facebook Pages you admin.',
     rateLimitNote: 'Dynamic Meta app/page call quota (~200 calls/hr/user).',
     verificationStatus: 'mock_tested',
   },
@@ -138,8 +138,13 @@ export const facebookAdapter: PlatformAdapter = {
     if (caption.length > 63206) {
       errors.push('Facebook post exceeds the 63,206 character limit.');
     }
+    if (media.some((m) => m.kind === 'document')) {
+      errors.push('Facebook Pages do not support PDF document attachments.');
+    }
     const videos = media.filter((m) => m.kind === 'video');
+    const images = media.filter((m) => m.kind === 'image');
     if (videos.length > 1) errors.push('Facebook supports 1 video per post.');
+    if (images.length > 10) errors.push('Facebook supports up to 10 images per post.');
     return errors;
   },
 

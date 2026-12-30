@@ -30,7 +30,7 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
     && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/docs ./docs
+COPY docs ./docs
 
 USER node
 

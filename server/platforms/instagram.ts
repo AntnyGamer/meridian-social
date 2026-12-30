@@ -166,6 +166,9 @@ export const instagramAdapter: PlatformAdapter = {
     if (media.length === 0) {
       errors.push('Instagram requires at least 1 image or video (text-only posts are not supported).');
     }
+    if (media.some((m) => m.kind === 'document')) {
+      errors.push('Instagram does not support PDF documents.');
+    }
     if (media.length > 10) errors.push('Instagram carousels support up to 10 items.');
     if (caption.length > 2200) errors.push('Instagram captions are limited to 2,200 characters.');
     return errors;

@@ -27,6 +27,12 @@ export interface TikTokCreatorInfo {
   maxVideoPostDurationSec: number;
 }
 
+function hasTikTokError(res: { ok: boolean; json: unknown }): boolean {
+  if (!res.ok) return true;
+  const err = (res.json as Record<string, unknown> | null)?.error as Record<string, unknown> | undefined;
+  return Boolean(err && typeof err.code === 'string' && err.code !== 'ok');
+}
+
 /**
  * Queries TikTok creator_info endpoint — MANDATORY for passing TikTok Content Posting API audit.
  */
@@ -40,7 +46,7 @@ export async function queryTikTokCreatorInfo(accessToken: string): Promise<TikTo
     },
     body: '{}',
   });
-  if (!res.ok) throw classifyHttpFailure('TikTok Creator Info', res);
+  if (hasTikTokError(res)) throw classifyHttpFailure('TikTok Creator Info', res);
   const data = ((res.json as Record<string, unknown>)?.data || {}) as Record<string, unknown>;
   return {
     creatorAvatarUrl: typeof data.creator_avatar_url === 'string' ? data.creator_avatar_url : undefined,
@@ -151,6 +157,12 @@ export const tiktokAdapter: PlatformAdapter = {
   validateDraft({ caption, media, options, config }) {
     const errors: string[] = [];
     if (media.length === 0) errors.push('TikTok requires a video or image(s).');
+    if (media.some((m) => m.kind === 'document')) errors.push('TikTok does not support PDF documents.');
+    const vids = media.filter((m) => m.kind === 'video');
+    const imgs = media.filter((m) => m.kind === 'image');
+    if (vids.length > 0 && imgs.length > 0) errors.push('TikTok does not allow mixing video and images in the same post.');
+    if (vids.length > 1) errors.push('TikTok supports at most 1 video per post.');
+    if (imgs.length > 35) errors.push('TikTok supports up to 35 photos per carousel.');
     if (caption.length > 2200) errors.push('TikTok caption limit is 2,200 characters.');
     // TikTok UX Audit Rule: creator MUST explicitly pick a privacy level (never default silently).
     const priv = String(options.privacyLevel || '');
@@ -185,7 +197,7 @@ export const tiktokAdapter: PlatformAdapter = {
         refresh_token: account.refreshToken,
       }).toString(),
     });
-    if (!res.ok) throw classifyHttpFailure('TikTok Token Refresh', res);
+    if (hasTikTokError(res)) throw classifyHttpFailure('TikTok Token Refresh', res);
     const tok = res.json as Record<string, unknown>;
     return {
       accessToken: String(tok.access_token),
@@ -232,7 +244,6 @@ export const tiktokAdapter: PlatformAdapter = {
         const chunkSize = videoSize <= 64 * 1024 * 1024 ? videoSize : 10 * 1024 * 1024;
         const totalChunkCount = Math.max(1, Math.floor(videoSize / chunkSize));
 
-        input.markFinalPublishStarted();
         const initRes = await safeFetch('https://open.tiktokapis.com/v2/post/publish/video/init/', {
           method: 'POST',
           platformName: 'TikTok Video Init',
@@ -258,8 +269,7 @@ export const tiktokAdapter: PlatformAdapter = {
             },
           }),
         });
-        const initErr = (initRes.json as Record<string, unknown> | null)?.error as Record<string, unknown> | undefined;
-        if (!initRes.ok || (initErr && typeof initErr.code === 'string' && initErr.code !== 'ok')) {
+        if (hasTikTokError(initRes)) {
           throw classifyHttpFailure('TikTok Video Init', initRes);
         }
         const initData = ((initRes.json as Record<string, unknown>)?.data || {}) as Record<string, unknown>;
@@ -271,6 +281,9 @@ export const tiktokAdapter: PlatformAdapter = {
         const fd = fs.openSync(vid.filePath, 'r');
         try {
           for (let idx = 0; idx < totalChunkCount; idx++) {
+            if (idx === totalChunkCount - 1) {
+              input.markFinalPublishStarted();
+            }
             const start = idx * chunkSize;
             const end = idx === totalChunkCount - 1 ? videoSize : start + chunkSize;
             const len = end - start;
@@ -334,8 +347,7 @@ export const tiktokAdapter: PlatformAdapter = {
             },
           }),
         });
-        const photoErr = (initRes.json as Record<string, unknown> | null)?.error as Record<string, unknown> | undefined;
-        if (!initRes.ok || (photoErr && typeof photoErr.code === 'string' && photoErr.code !== 'ok')) {
+        if (hasTikTokError(initRes)) {
           throw classifyHttpFailure('TikTok Photo Init', initRes);
         }
         publishId = String((((initRes.json as Record<string, unknown>)?.data) as Record<string, unknown>)?.publish_id || '');
@@ -397,7 +409,7 @@ export const tiktokAdapter: PlatformAdapter = {
         body: JSON.stringify({ max_count: 20 }),
       }
     );
-    if (!res.ok) throw classifyHttpFailure('TikTok Analytics', res);
+    if (hasTikTokError(res)) throw classifyHttpFailure('TikTok Analytics', res);
     const videos = ((((res.json as Record<string, unknown>)?.data) as Record<string, unknown>)?.videos || []) as Array<
       Record<string, unknown>
     >;

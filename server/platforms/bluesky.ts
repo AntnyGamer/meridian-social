@@ -155,6 +155,9 @@ export const blueskyAdapter: PlatformAdapter = {
     if (!text.trim() && media.length === 0) {
       errors.push('Bluesky requires text or media.');
     }
+    if (media.some((m) => m.kind === 'document')) {
+      errors.push('Bluesky does not support PDF documents.');
+    }
     if (countGraphemes(text) > 300) {
       errors.push(`Bluesky posts are limited to 300 graphemes (currently ${countGraphemes(text)}).`);
     }

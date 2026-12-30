@@ -127,6 +127,7 @@ export const pinterestAdapter: PlatformAdapter = {
   validateDraft({ title, caption, media, options }) {
     const errors: string[] = [];
     if (!media.length) errors.push('Pinterest requires an image.');
+    if (media.length > 1) errors.push('Pinterest supports 1 image per pin.');
     if (media.some((m) => m.kind !== 'image')) errors.push('Pinterest supports image pins only in this build (video registration not yet implemented).');
     if (!options.boardId) errors.push('Select a Pinterest Board ID before scheduling.');
     if (title.length > 100) errors.push('Pinterest pin titles are limited to 100 characters.');

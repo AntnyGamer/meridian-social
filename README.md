@@ -25,7 +25,7 @@ Open `http://127.0.0.1:4100`, complete the first-run administrator setup (which 
 
 - `npm run typecheck` — strict TypeScript check for backend and frontend.
 - `npm run build` — compiles `server/` to `dist/server/` and bundles `web/` to `dist/web/`.
-- `npm run test:build` — compiles and runs all 31 unit, security, scheduler, DST, mock-adapter, media-dedup, and end-to-end API integration tests via `node:test`.
+- `npm run test:build` — compiles and runs all 33 unit, security, scheduler, DST, mock-adapter, media-dedup, and end-to-end API integration tests via `node:test`.
 - `npm start` — starts the production server and background scheduler.
 
 ## Documentation
