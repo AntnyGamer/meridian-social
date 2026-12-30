@@ -1,0 +1,33 @@
+# Standalone single-container deployment for Oracle Cloud ARM (2 OCPU / 12 GB RAM)
+# Intentionally capped so it can NEVER starve The Moral Coalition's website or portal.
+services:
+  meridian-social:
+    build: .
+    container_name: meridian-social
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4100
+      DATA_DIR: /data
+    # Bind ONLY to loopback so Caddy/Nginx terminates HTTPS; never expose 4100 publicly.
+    ports:
+      - "127.0.0.1:4100:4100"
+    volumes:
+      - ./data:/data
+    # Resource guardrails (typical steady-state RAM is ~70-130 MB)
+    mem_limit: 512m
+    cpus: "0.50"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,24 @@
+# Add this block to your EXISTING Caddyfile (do NOT replace existing site blocks).
+# Reload safely with: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+social.themoralcoalition.org {
+    encode gzip zstd
+
+    # Allow large video uploads (YouTube / TikTok / Reels)
+    request_body {
+        max_size 520MB
+    }
+
+    reverse_proxy 127.0.0.1:4100 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Real-IP {remote_host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+}

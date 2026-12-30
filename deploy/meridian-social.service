@@ -1,0 +1,33 @@
+# Bare-metal systemd alternative (zero Docker overhead on Oracle Cloud ARM)
+# Install to: /etc/systemd/system/meridian-social.service
+# Enable with: sudo systemctl enable --now meridian-social
+
+[Unit]
+Description=Meridian Social — Self-Hosted Social Media Scheduler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=meridian
+Group=meridian
+WorkingDirectory=/opt/meridian-social
+EnvironmentFile=/opt/meridian-social/.env
+ExecStart=/usr/bin/node /opt/meridian-social/dist/server/index.js
+Restart=always
+RestartSec=5
+
+# Resource guardrails to protect existing website and portal
+MemoryMax=512M
+CPUQuota=50%
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/meridian-social/data
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
